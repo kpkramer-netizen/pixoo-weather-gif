@@ -58,7 +58,7 @@ def put(px, x, y, color):
 
 # ---- Hand-drawn 12px forecast icons, in the card icons' colors ----
 PAL = {"O": (255, 165, 0), "W": (255, 255, 255), "B": (87, 160, 238), "L": (145, 192, 248), "Y": (255, 232, 150),
-       "R": (255, 60, 45), "K": BLACK, "S": (255, 165, 0), "H": (120, 200, 255)}
+       "R": (255, 60, 45), "K": BLACK, "S": (255, 165, 0), "G": (40, 210, 80)}
 CLOUD = ["....WWWW....",
          "...WBBBBWWW.",
          "..WBBBBBBBBW",
@@ -146,8 +146,8 @@ ALERT_ICON = ["....R....", "...RRR...", "...RKR...", "..RRKRR..", "..RRKRR..", "
 SMILEY = ["..SSSSS..", ".SSSSSSS.", "SSKSSSKSS", "SSKSSSKSS", "SSSSSSSSS",
           "SKSSSSSKS", "SSKKKKKSS", ".SSSSSSS.", "..SSSSS.."]
 THERMO = [".W.", ".W.", ".W.", "RRR", ".R."]
-ARROW_UP = [".H.", "HHH", "H.H", ".H.", ".H."]  # humidity trend, 3x5 like the font
-ARROW_DOWN = ARROW_UP[::-1]
+ARROW_UP = [".G.", "GGG", "G.G", ".G.", ".G."]  # humidity rising (green), 3x5 like the font
+ARROW_DOWN = [r.replace("G", "R") for r in ARROW_UP[::-1]]  # humidity falling (red)
 GAP_X = 27  # left edge of the alert icon and precipitation text, between the main icon and the readings
 MIN_CHANCE = 10
 
@@ -212,7 +212,7 @@ def render_frame(w, now, i):
             arrow = {1: ARROW_UP, -1: ARROW_DOWN}.get(w.get("humidity_change"))
             if arrow:
                 blit(px, GAP_X, 11, arrow)
-            draw_text(px, GAP_X + 4, 11, hum, COL["hum"])
+            draw_text(px, GAP_X + 4, 11, hum, COL["temp"])  # same white as the temperature
 
     today = w["forecast"][0]
     percent, label = outlook(today, w.get("precip_threshold", MIN_CHANCE))

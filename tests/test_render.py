@@ -112,11 +112,13 @@ def trend_is(img, text, arrow):
     expected = Image.new("RGB", (64, 64), render.BLACK)
     if arrow:
         render.blit(expected.load(), render.GAP_X, 11, arrow)
-    render.draw_text(expected.load(), render.GAP_X + 4, 11, text, render.COL["hum"])
+    render.draw_text(expected.load(), render.GAP_X + 4, 11, text, render.COL["temp"])
     return list(img.crop(TREND_BOX).getdata()) == list(expected.crop(TREND_BOX).getdata())
 check("no trend unless switched on", blank(frame(humidity_change=1), TREND_BOX))
 check("trend rising", trend_is(frame(humidity_trend=True, humidity_change=1), "76%", render.ARROW_UP))
 check("trend falling", trend_is(frame(humidity_trend=True, humidity_change=-1), "76%", render.ARROW_DOWN))
+check("rising arrow is green", frame(humidity_trend=True, humidity_change=1).getpixel((render.GAP_X + 1, 11)) == render.PAL["G"])
+check("falling arrow is red", frame(humidity_trend=True, humidity_change=-1).getpixel((render.GAP_X + 1, 15)) == render.PAL["R"])
 check("steady shows humidity, no arrow", trend_is(frame(humidity_trend=True, humidity_change=0), "76%", None))
 check("100% fits beside a 2-digit temperature", trend_is(frame(humidity_trend=True, humidity=100, humidity_change=1),
                                                            "100%", render.ARROW_UP)
