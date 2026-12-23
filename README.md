@@ -60,6 +60,10 @@ The settings page runs inside Home Assistant and only answers requests that come
 | Alert icon | Blinking (default) or solid. |
 | Humidity trend | Off by default. When there's no alert, the alert spot shows the current humidity (white, like the temperature) with a green up arrow or red down arrow if it rose or fell by 3 points or more over the last hour (no arrow if it's steady). The change is read from the weather entity's history, so the recorder must keep it. Left out if a 3-digit temperature leaves no room. |
 
+With the humidity trend on, the alert spot looks like this when humidity is rising, falling or steady, and when an alert is active:
+
+![The alert spot: humidity rising, falling, steady, and an active alert](docs/humidity_trend.png)
+
 The app's **Configuration** tab has the same settings. They're used as starting values; once you save on the settings page, its values take priority.
 
 ## Show it on the Pixoo
