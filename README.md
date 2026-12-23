@@ -16,7 +16,7 @@ The top half is today; the bottom half is the next four days. Settings mentioned
 | 2 | Time | When the GIF was drawn, 12-hour (`2:30P`) or 24-hour (`14:30`). It only moves on when the display fetches the GIF again. |
 | 3 | Weekday | Today's day of the week |
 | 4 | Current conditions | Animated icon for the weather right now, with night versions after sunset |
-| 5 | Alert | A red warning triangle while the alerts sensor reports one or more active alerts. Blinks once a second, or stays solid. Empty when there are no alerts. |
+| 5 | Alert | A red warning triangle while the alerts sensor reports one or more active alerts. Blinks once a second, or stays solid. With no alert, it's empty, or shows the humidity trend if that's switched on. |
 | 6 | Today's outlook | Today's chance of rain or snow with `RAIN` or `SNOW`, when it's at or above the threshold (10% by default). Shows `FOG` on foggy days, and either nothing or an optional smiley when the chance is below the threshold. |
 | 7 | Temperature | Current temperature, in the weather entity's units |
 | 8 | Reading | Current humidity (drop icon), or the "feels like" temperature (thermometer icon) |
@@ -58,6 +58,7 @@ The settings page runs inside Home Assistant and only answers requests that come
 | Clock | 12-hour (default) or 24-hour. |
 | Date | Month-day (default) or day-month. |
 | Alert icon | Blinking (default) or solid. |
+| Humidity trend | Off by default. When there's no alert, the alert spot shows the current humidity with an up or down arrow if it rose or fell by 3 points or more over the last hour (no arrow if it's steady). The change is read from the weather entity's history, so the recorder must keep it. Left out if a 3-digit temperature leaves no room. |
 
 The app's **Configuration** tab has the same settings. They're used as starting values; once you save on the settings page, its values take priority.
 

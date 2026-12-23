@@ -105,5 +105,26 @@ check("negative feels like fits", f.getpixel((63, 20)) == render.COL["hum"])
 check("thermometer still fits beside 100% with a 3-character reading", f.getpixel((47, 23)) == render.PAL["R"]
       and f.getpixel((render.GAP_X + 15, 23)) == render.BLACK)
 
+
+# Humidity trend in the alert spot (only when switched on and there's no alert)
+TREND_BOX = (render.GAP_X, 11, render.GAP_X + 19, 16)
+def trend_is(img, text, arrow):
+    expected = Image.new("RGB", (64, 64), render.BLACK)
+    if arrow:
+        render.blit(expected.load(), render.GAP_X, 11, arrow)
+    render.draw_text(expected.load(), render.GAP_X + 4, 11, text, render.COL["hum"])
+    return list(img.crop(TREND_BOX).getdata()) == list(expected.crop(TREND_BOX).getdata())
+check("no trend unless switched on", blank(frame(humidity_change=1), TREND_BOX))
+check("trend rising", trend_is(frame(humidity_trend=True, humidity_change=1), "76%", render.ARROW_UP))
+check("trend falling", trend_is(frame(humidity_trend=True, humidity_change=-1), "76%", render.ARROW_DOWN))
+check("steady shows humidity, no arrow", trend_is(frame(humidity_trend=True, humidity_change=0), "76%", None))
+check("100% fits beside a 2-digit temperature", trend_is(frame(humidity_trend=True, humidity=100, humidity_change=1),
+                                                           "100%", render.ARROW_UP)
+      and frame(humidity_trend=True, humidity=100).getpixel((render.GAP_X + 19, 13)) == render.BLACK)
+check("trend left out beside a 3-digit temperature", blank(frame(humidity_trend=True, temperature=104,
+                                                                 humidity_change=1), (render.GAP_X, 11, 33, 16)))
+f = frame(humidity_trend=True, humidity_change=1, alerts=1, i=5)
+check("alert takes the spot, even while blinking off", blank(f, TREND_BOX))
+
 print("ALL PASS" if ok else "FAILURES")
 sys.exit(0 if ok else 1)

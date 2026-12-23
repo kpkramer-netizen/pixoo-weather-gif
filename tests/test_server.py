@@ -1,11 +1,12 @@
 """End-to-end test of the app against a mock Home Assistant API."""
 import io, json, os, pathlib, subprocess, sys, tempfile, threading, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from datetime import datetime, timedelta, timezone
 from PIL import Image
 
 APP = pathlib.Path(__file__).resolve().parent.parent / "pixoo_weather_gif"
 SAMPLE = json.loads((pathlib.Path(__file__).resolve().parent / "sample_weather.json").read_text())
-MODE = {"state": "partlycloudy", "fail": False, "alerts": "0", "calls": 0}
+MODE = {"state": "partlycloudy", "fail": False, "alerts": "0", "calls": 0, "past_humidity": 50}
 
 class HA(BaseHTTPRequestHandler):
     def reply(self, obj, code=200):
@@ -21,6 +22,9 @@ class HA(BaseHTTPRequestHandler):
             {"entity_id": "weather.noforecast", "state": "sunny", "attributes": {"friendly_name": "No forecast"}},
             {"entity_id": "sensor.alerts", "state": MODE["alerts"], "attributes": {"friendly_name": "Weather Alerts"}},
             {"entity_id": "sensor.power", "state": "5", "attributes": {"friendly_name": "Power"}}])
+        if "/history/period/" in self.path:  # the state an hour ago
+            past = MODE["past_humidity"]
+            return self.reply([[{"state": MODE["state"], "attributes": {"humidity": past}}]] if past is not None else [])
         if "weather." in self.path: return self.reply({"state": MODE["state"], "attributes": {"temperature": 47.4, "humidity": 60, "apparent_temperature": 41.6}})
         if "alerts" in self.path: return self.reply({"state": MODE["alerts"]})
         if "sun.sun" in self.path: return self.reply({"state": "above_horizon"})
@@ -30,8 +34,9 @@ class HA(BaseHTTPRequestHandler):
         if MODE["fail"] or entity == "weather.noforecast": return self.reply({}, 500)
         # Forecast dates in UTC, like Pirate Weather: local midnight, 05:00Z. The first is yesterday.
         fc = [{"datetime": "2020-01-01T05:00:00+00:00", "condition": "fog", "temperature": 1, "templow": 1}]
-        for d in SAMPLE["forecast"]:
-            fc.append(dict(d, datetime=d["date"] + "T05:00:00+00:00"))
+        start = datetime.now(timezone.utc).date()  # the sample's days, moved to start today
+        for n, d in enumerate(SAMPLE["forecast"]):
+            fc.append(dict(d, datetime=(start + timedelta(days=n)).isoformat() + "T05:00:00+00:00"))
         self.reply({"service_response": {entity: {"forecast": fc}}})
     def log_message(self, *a): pass
 
@@ -106,16 +111,18 @@ try:
     check("rejects an unknown choice", status == 400 and saved() is None)
     status, loc, _ = post({"forecast_entity": "weather.other", "alerts_entity": "", "show_smiley": "on",
                            "precip_threshold": "25", "reading": "feels_like", "clock_format": "24h",
-                           "date_format": "day_month", "alert_style": "solid"})
+                           "date_format": "day_month", "alert_style": "solid", "humidity_trend": "on"})
     check("saves and redirects relative to ingress", status == 303 and loc == "./?saved=1")
     check("settings written", saved() == {"forecast_entity": "weather.other", "alerts_entity": "", "show_smiley": True,
                                           "precip_threshold": 25, "reading": "feels_like", "clock_format": "24h",
-                                          "date_format": "day_month", "alert_style": "solid"}, str(saved()))
+                                          "date_format": "day_month", "alert_style": "solid",
+                                          "humidity_trend": True}, str(saved()))
     page = get("/?saved=1", 18099)[2].decode()
     check("page reflects saved settings", "Saved." in page and 'value="weather.other" selected' in page
           and 'name="show_smiley" value="on" checked' in page and 'value="25"' in page
           and 'value="24h" selected' in page and 'value="day_month" selected' in page
-          and 'value="solid" selected' in page and 'value="feels_like" selected' in page)
+          and 'value="solid" selected' in page and 'value="feels_like" selected' in page
+          and 'name="humidity_trend" value="on" checked' in page)
     check("GIF still served after a change", get()[0] == 200)
     MODE["fail"] = True
     check("keeps serving through HA failure (cached)", get()[0] == 200)
@@ -145,6 +152,15 @@ check("alert count read", w.data["alerts"] == 2)
 check("apparent temperature read", w.data["apparent_temperature"] == 41.6)
 MODE["alerts"] = "unknown"; w.fetched = 0; w.gif()
 check("bad alert state doesn't break the screen", w.data["alerts"] == 0)
+check("no humidity history asked for when the trend is off", w.data["humidity_change"] == 0)
+w.update(dict(w.opts, humidity_trend=True)); w.gif()
+check("humidity rising (50 -> 60)", w.data["humidity_change"] == 1)
+MODE["past_humidity"] = 70; w.fetched = 0; w.gif()
+check("humidity falling (70 -> 60)", w.data["humidity_change"] == -1)
+MODE["past_humidity"] = 58; w.fetched = 0; w.gif()
+check("small change shows no arrow (58 -> 60)", w.data["humidity_change"] == 0)
+MODE["past_humidity"] = None; w.fetched = 0; w.gif()
+check("no history shows no arrow", w.data["humidity_change"] == 0 and w.data["humidity"] == 60)
 
 # Settings precedence and the ingress-only check
 d = tempfile.mkdtemp()

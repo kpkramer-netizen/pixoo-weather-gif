@@ -58,7 +58,7 @@ def put(px, x, y, color):
 
 # ---- Hand-drawn 12px forecast icons, in the card icons' colors ----
 PAL = {"O": (255, 165, 0), "W": (255, 255, 255), "B": (87, 160, 238), "L": (145, 192, 248), "Y": (255, 232, 150),
-       "R": (255, 60, 45), "K": BLACK, "S": (255, 165, 0)}
+       "R": (255, 60, 45), "K": BLACK, "S": (255, 165, 0), "H": (120, 200, 255)}
 CLOUD = ["....WWWW....",
          "...WBBBBWWW.",
          "..WBBBBBBBBW",
@@ -146,6 +146,8 @@ ALERT_ICON = ["....R....", "...RRR...", "...RKR...", "..RRKRR..", "..RRKRR..", "
 SMILEY = ["..SSSSS..", ".SSSSSSS.", "SSKSSSKSS", "SSKSSSKSS", "SSSSSSSSS",
           "SKSSSSSKS", "SSKKKKKSS", ".SSSSSSS.", "..SSSSS.."]
 THERMO = [".W.", ".W.", ".W.", "RRR", ".R."]
+ARROW_UP = [".H.", "HHH", "H.H", ".H.", ".H."]  # humidity trend, 3x5 like the font
+ARROW_DOWN = ARROW_UP[::-1]
 GAP_X = 27  # left edge of the alert icon and precipitation text, between the main icon and the readings
 MIN_CHANCE = 10
 
@@ -188,7 +190,7 @@ def render_frame(w, now, i):
     for x in range(64):
         px[x, 6] = COL["rule"]
 
-    # Current: animated 24px icon, alert icon, precipitation outlook, temperature, humidity, today's high/low
+    # Current: animated 24px icon, alert icon (or humidity trend), precipitation outlook, temperature, humidity, today's high/low
     sheet = main_icon(w["condition"], w.get("is_night", False))
     frame = sheet.crop((i * MAIN, 0, (i + 1) * MAIN, MAIN))
     img.paste(frame, (0, 8), frame)
@@ -200,8 +202,17 @@ def render_frame(w, now, i):
     for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):  # degree mark
         put(px, 62 + dx, 8 + dy, COL["temp"])
 
-    if w.get("alerts") and (w.get("alert_style") == "solid" or (i // 5) % 2 == 0):  # blink: 1s on, 1s off
-        blit(px, GAP_X, 9, ALERT_ICON)
+    if w.get("alerts"):
+        if w.get("alert_style") == "solid" or (i // 5) % 2 == 0:  # blink: 1s on, 1s off
+            blit(px, GAP_X, 9, ALERT_ICON)
+    elif w.get("humidity_trend") and w.get("humidity") is not None:
+        # No alert: humidity with an arrow when it rose or fell over the last hour
+        hum = f"{round(w['humidity'])}%"
+        if GAP_X + 4 + text_width(hum) <= tx - 1:  # keep a one-pixel gap before the temperature
+            arrow = {1: ARROW_UP, -1: ARROW_DOWN}.get(w.get("humidity_change"))
+            if arrow:
+                blit(px, GAP_X, 11, arrow)
+            draw_text(px, GAP_X + 4, 11, hum, COL["hum"])
 
     today = w["forecast"][0]
     percent, label = outlook(today, w.get("precip_threshold", MIN_CHANCE))
