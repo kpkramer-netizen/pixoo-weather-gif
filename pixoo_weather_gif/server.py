@@ -26,13 +26,15 @@ CHOICES = {  # setting: [(value, label)]; the first is the default
     "clock_format": [("12h", "12-hour (7:22P)"), ("24h", "24-hour (19:22)")],
     "date_format": [("month_day", "Month-day (11-07)"), ("day_month", "Day-month (7-11)")],
     "alert_style": [("blink", "Blinking"), ("solid", "Solid")],
-    "trend_reading": [("none", "Nothing"), ("humidity", "Humidity"), ("pressure", "Barometric pressure")],
+    "trend_reading": [("none", "Nothing"), ("humidity", "Humidity"), ("pressure", "Barometric pressure"),
+                      ("feels_like", "Feels like temperature")],
 }
 DISPLAY = ("show_smiley", "precip_threshold", "reading", "clock_format", "date_format", "alert_style",
            "trend_reading")
 TREND_WINDOW_MIN = 60  # the trend compares the reading with its value this many minutes ago
 # The change that counts as rising or falling, by reading and unit
-TREND_STEP = {"humidity": 3, "inhg": 0.02, "hpa": 0.7, "mbar": 0.7, "mmhg": 0.5, "kpa": 0.07}
+TREND_STEP = {"humidity": 3, "inhg": 0.02, "hpa": 0.7, "mbar": 0.7, "mmhg": 0.5, "kpa": 0.07, "°f": 2, "°c": 1}
+TREND_ATTR = {"humidity": "humidity", "pressure": "pressure", "feels_like": "apparent_temperature"}  # setting -> weather attribute
 
 
 def ha(path, payload=None):
@@ -146,11 +148,14 @@ def fetch_weather(opts, tz):
     except OSError as err:
         log.warning("sun.sun unavailable: %s", err)
     change, reading = 0, opts.get("trend_reading", "none")
-    if reading in ("humidity", "pressure") and attrs.get(reading) is not None:
-        step = TREND_STEP.get("humidity" if reading == "humidity" else str(attrs.get("pressure_unit", "")).lower())
+    attr = TREND_ATTR.get(reading)
+    if attr and attrs.get(attr) is not None:
+        unit = {"humidity": "humidity", "pressure": attrs.get("pressure_unit", ""),
+                "feels_like": attrs.get("temperature_unit", "")}[reading]
+        step = TREND_STEP.get(str(unit).lower())
         if step:
             try:
-                change = trend_change(entity, reading, attrs[reading], step)
+                change = trend_change(entity, attr, attrs[attr], step)
             except Exception as err:  # history is optional: show the reading without an arrow
                 log.warning("%s history unavailable: %s", reading, err)
     avi, pressure_change = None, 0
@@ -312,7 +317,7 @@ code {{ font-size: 13px; }}
 <select id="trend_reading" name="trend_reading">
 {trend_reading_options}
 </select>
-<div class="hint">Shows the reading with a green or red arrow when it rose or fell over the last hour: 3 points of humidity, or 0.02 inHg (0.7 hPa) of pressure.</div>
+<div class="hint">Shows the reading with a green or red arrow when it rose or fell over the last hour: 3 points of humidity, 0.02 inHg (0.7 hPa) of pressure, or 2 °F (1 °C) of feels-like temperature.</div>
 <label for="reading">Reading under the temperature</label>
 <select id="reading" name="reading">
 {reading_options}

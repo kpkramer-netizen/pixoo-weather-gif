@@ -100,10 +100,11 @@ for n, ((x0, y0, x1, y1), side, at) in labels.items():
 canvas.save(ROOT / "docs" / "layout.png")
 print("layout", canvas.size)
 
-# The alert spot's states, for the README: pressure rising and falling, humidity steady, and an active alert
+# The alert spot's states, for the README: pressure rising and falling, humidity steady, feels like falling, and an active alert
 states = [("Pressure rising", dict(trend_reading="pressure", trend_change=1)),
           ("Pressure falling", dict(trend_reading="pressure", trend_change=-1)),
-          ("Humidity steady", dict(trend_reading="humidity", trend_change=0)), ("Alert", dict(alerts=1))]
+          ("Humidity steady", dict(trend_reading="humidity", trend_change=0)),
+          ("Feels like falling", dict(trend_reading="feels_like", apparent_temperature=41, trend_change=-1)), ("Alert", dict(alerts=1))]
 Z, crop = 6, (render.MAIN - 2, 7, 64, 19)  # the alert spot and the temperature
 cw, ch = (crop[2] - crop[0]) * Z, (crop[3] - crop[1]) * Z
 strip = Image.new("RGB", (len(states) * (cw + 16) + 16, ch + 48), (24, 24, 30))

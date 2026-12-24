@@ -30,7 +30,7 @@ FONT = {
     "-": "000000111000000", ":": "000010000010000", "%": "101001010100101", "!": "010010010000010",
 }
 
-NARROW = {".": "00001"}  # one-pixel-wide glyphs, one row per character, so a decimal point costs 2 px, not 4
+NARROW = {".": "00001", "°": "10000"}  # one-pixel-wide glyphs, one row per character: a decimal point or degree costs 2 px, not 4
 
 def advance(ch):
     return 2 if ch in NARROW else 4
@@ -207,6 +207,8 @@ def trend_text(w):
         return f"{round(w['humidity'])}%"
     if reading == "pressure" and w.get("pressure") is not None:
         return pressure_text(w["pressure"], w.get("pressure_unit"))
+    if reading == "feels_like" and w.get("apparent_temperature") is not None:
+        return f"{round(w['apparent_temperature'])}°"
     return None
 
 def outlook(day, threshold=MIN_CHANCE):

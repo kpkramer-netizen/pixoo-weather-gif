@@ -28,9 +28,9 @@ class HA(BaseHTTPRequestHandler):
             {"entity_id": "sensor.metars", "state": "1", "attributes": {"friendly_name": "METARs", "stations": METARS}}])
         if "/history/period/" in self.path:  # the state an hour ago
             past = MODE["past_humidity"]
-            return self.reply([[{"state": MODE["state"], "attributes": {"humidity": past, "pressure": MODE["past_pressure"]}}]]
+            return self.reply([[{"state": MODE["state"], "attributes": {"humidity": past, "pressure": MODE["past_pressure"], "apparent_temperature": MODE.get("past_feels", 40)}}]]
                               if past is not None else [])
-        if "weather." in self.path: return self.reply({"state": MODE["state"], "attributes": {"temperature": 47.4, "humidity": 60, "apparent_temperature": 41.6, "pressure": 29.87, "pressure_unit": "inHg"}})
+        if "weather." in self.path: return self.reply({"state": MODE["state"], "attributes": {"temperature": 47.4, "humidity": 60, "apparent_temperature": 41.6, "pressure": 29.87, "pressure_unit": "inHg", "temperature_unit": "°F"}})
         if "sensor.metars" in self.path: return self.reply({"state": "1", "attributes": {"stations": METARS}})
         if "alerts" in self.path: return self.reply({"state": MODE["alerts"]})
         if "sun.sun" in self.path: return self.reply({"state": "above_horizon"})
@@ -188,6 +188,12 @@ check("0.01 inHg is steady", w.data["trend_change"] == 0)
 MODE["past_humidity"] = None; w.fetched = 0; w.gif()
 check("no history shows no arrow", w.data["trend_change"] == 0 and w.data["pressure"] == 29.87)
 MODE["past_humidity"] = 50; MODE["past_pressure"] = 29.90
+w.update(dict(w.opts, trend_reading="feels_like")); w.gif()
+check("feels like unchanged within 2 F (40 -> 41.6)", w.data["trend_change"] == 0)
+MODE["past_feels"] = 44; w.fetched = 0; w.gif()
+check("feels like falling (44 -> 41.6)", w.data["trend_change"] == -1)
+MODE["past_feels"] = 39; w.fetched = 0; w.gif()
+check("feels like rising (39 -> 41.6)", w.data["trend_change"] == 1)
 w.update(dict(w.opts, trend_reading="none", aviation=True, metar_entity="sensor.metars", station="KMFD")); w.gif("aviation")
 a = w.data["aviation"]
 check("METAR decoded", a == {"station": "KMFD", "category": "MVFR", "wind": "220 18G32", "visibility": "10", "ceiling": "2300"}, str(a))

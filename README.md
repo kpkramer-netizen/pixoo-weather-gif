@@ -16,7 +16,7 @@ The top half is today; the bottom half is the next four days. Settings mentioned
 | 2 | Time | When the GIF was drawn, 12-hour (`2:30P`) or 24-hour (`14:30`). It only moves on when the display fetches the GIF again. |
 | 3 | Weekday | Today's day of the week |
 | 4 | Current conditions | Animated icon with a face for the weather right now, with moon versions after sunset |
-| 5 | Alert | A red warning triangle while the alerts sensor reports one or more active alerts. Blinks once a second, or stays solid. With no alert, it's empty, or shows humidity or pressure with its trend if that's switched on. |
+| 5 | Alert | A red warning triangle while the alerts sensor reports one or more active alerts. Blinks once a second, or stays solid. With no alert, it's empty, or shows humidity, pressure or the feels-like temperature with its trend if that's switched on. |
 | 6 | Today's outlook | Today's chance of rain or snow with `RAIN` or `SNOW`, when it's at or above the threshold (10% by default). Shows `FOG` on foggy days, and either nothing or an optional smiley when the chance is below the threshold. |
 | 7 | Temperature | Current temperature, in the weather entity's units |
 | 8 | Reading | Current humidity (drop icon), or the "feels like" temperature (thermometer icon) |
@@ -76,12 +76,12 @@ The settings page runs inside Home Assistant and only answers requests that come
 | Clock | 12-hour (default) or 24-hour. |
 | Date | Month-day (default) or day-month. |
 | Alert icon | Blinking (default) or solid. |
-| Alert spot | Nothing (default: alerts only), humidity or barometric pressure, shown where the alert icon goes when there's no alert. The reading is white like the temperature, with a green up arrow or red down arrow when it rose or fell over the last hour by 3 points of humidity or 0.02 inHg (0.7 hPa) of pressure; no arrow when steady. Pressure shows in the weather entity's unit (`29.68` for inHg, `1005` for hPa). The change is read from the weather entity's history, so the recorder must keep it. Left out if a 3-digit or negative 2-digit temperature leaves no room. |
+| Alert spot | Nothing (default: alerts only), humidity, barometric pressure or the feels-like temperature, shown where the alert icon goes when there's no alert. The reading is white like the temperature, with a green up arrow or red down arrow when it rose or fell over the last hour by 3 points of humidity, 0.02 inHg (0.7 hPa) of pressure or 2 °F (1 °C) of feels-like temperature; no arrow when steady. Pressure shows in the weather entity's unit (`29.68` for inHg, `1005` for hPa). The change is read from the weather entity's history, so the recorder must keep it. Left out if a 3-digit or negative 2-digit temperature leaves no room. |
 | Aviation page | Off by default. Serves the aviation screen at `/aviation.gif`, from the chosen METAR sensor and station (such as `KMFD`). |
 
-The alert spot with pressure rising and falling, humidity steady, and an active alert:
+The alert spot with pressure rising and falling, humidity steady, feels-like falling, and an active alert:
 
-![The alert spot: pressure rising, pressure falling, humidity steady, and an active alert](docs/alert_spot.png)
+![The alert spot: pressure rising, pressure falling, humidity steady, feels like falling, and an active alert](docs/alert_spot.png)
 
 The app's **Configuration** tab has the same settings. They're used as starting values; once you save on the settings page, its values take priority.
 

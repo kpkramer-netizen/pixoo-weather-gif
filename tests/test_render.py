@@ -133,6 +133,10 @@ check("inHg keeps a 2 px gap after the main icon", all(f.getpixel((x, y)) == ren
 check("inHg rounds to two decimals", spot_is(frame(trend_change=0, **dict(P, pressure=30.1)), "30.10", None, render.MAIN + 2))
 check("hPa shows whole numbers", spot_is(frame(trend_change=1, trend_reading="pressure", pressure=1005.4, pressure_unit="hPa"),
                                          "1005", render.ARROW_UP))
+check("degree mark is one pixel wide", render.text_width("27°") == 9)
+check("feels like with degree mark", spot_is(frame(trend_reading="feels_like", apparent_temperature=27.4, trend_change=-1), "27°", render.ARROW_DOWN))
+check("negative feels like", spot_is(frame(trend_reading="feels_like", apparent_temperature=-12, trend_change=1), "-12°", render.ARROW_UP))
+check("no feels like, nothing shown", blank(frame(trend_reading="feels_like", trend_change=1), SPOT))
 check("no pressure, nothing shown", blank(frame(trend_reading="pressure", trend_change=1), SPOT))
 check("left out beside a 3-digit temperature", blank(frame(temperature=104, trend_change=1, **P), (render.MAIN, 11, 33, 16)))
 check("left out beside a negative 2-digit temperature", blank(frame(temperature=-12, trend_change=1, **P), (render.MAIN, 11, 33, 16)))
