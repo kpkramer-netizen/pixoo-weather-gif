@@ -20,16 +20,19 @@ INGRESS_ALLOW = set(os.environ.get("INGRESS_ALLOW", "172.30.32.2").split(","))
 REFRESH_S = 30  # the Pixoo asks about once a minute; weather never needs fetching more often
 DEFAULTS = {"forecast_entity": "", "alerts_entity": "", "show_smiley": False, "precip_threshold": 10,
             "reading": "humidity", "clock_format": "12h", "date_format": "month_day", "alert_style": "blink",
-            "humidity_trend": False}
+            "trend_reading": "none"}
 CHOICES = {  # setting: [(value, label)]; the first is the default
     "reading": [("humidity", "Humidity"), ("feels_like", "Feels like temperature")],
     "clock_format": [("12h", "12-hour (7:22P)"), ("24h", "24-hour (19:22)")],
     "date_format": [("month_day", "Month-day (11-07)"), ("day_month", "Day-month (7-11)")],
     "alert_style": [("blink", "Blinking"), ("solid", "Solid")],
+    "trend_reading": [("none", "Nothing"), ("humidity", "Humidity"), ("pressure", "Barometric pressure")],
 }
 DISPLAY = ("show_smiley", "precip_threshold", "reading", "clock_format", "date_format", "alert_style",
-           "humidity_trend")
-TREND_WINDOW_MIN, TREND_STEP = 60, 3  # humidity change over the last hour that counts as rising or falling
+           "trend_reading")
+TREND_WINDOW_MIN = 60  # the trend compares the reading with its value this many minutes ago
+# The change that counts as rising or falling, by reading and unit
+TREND_STEP = {"humidity": 3, "inhg": 0.02, "hpa": 0.7, "mbar": 0.7, "mmhg": 0.5, "kpa": 0.07}
 
 
 def ha(path, payload=None):
@@ -46,7 +49,10 @@ def load_settings():
     for path in (OPTIONS, SETTINGS):
         try:
             with open(path) as f:
-                settings.update({k: v for k, v in json.load(f).items() if k in DEFAULTS})
+                saved = json.load(f)
+                if saved.get("humidity_trend") and "trend_reading" not in saved:  # 1.4.x checkbox
+                    saved["trend_reading"] = "humidity"
+                settings.update({k: v for k, v in saved.items() if k in DEFAULTS})
         except FileNotFoundError:
             pass
     return settings
@@ -59,19 +65,19 @@ def save_settings(settings):
     os.replace(tmp, SETTINGS)
 
 
-def humidity_change(entity, now_humidity):
-    """+1 if humidity rose by TREND_STEP or more over the last hour, -1 if it fell that much, else 0."""
+def trend_change(entity, attribute, now_value, step):
+    """+1 if the attribute rose by step or more over the last TREND_WINDOW_MIN, -1 if it fell that much, else 0."""
     start = datetime.now().astimezone() - timedelta(minutes=TREND_WINDOW_MIN)
     end = start + timedelta(minutes=1)
     query = urllib.parse.urlencode({"filter_entity_id": entity, "end_time": end.isoformat()})
     history = ha(f"history/period/{urllib.parse.quote(start.isoformat())}?{query}")
     if not history or not history[0]:
         return 0
-    then = history[0][0].get("attributes", {}).get("humidity")
+    then = history[0][0].get("attributes", {}).get(attribute)
     if then is None:
         return 0
-    delta = now_humidity - then
-    return 1 if delta >= TREND_STEP else -1 if delta <= -TREND_STEP else 0
+    delta = now_value - then
+    return 1 if delta >= step - 1e-9 else -1 if delta <= -step + 1e-9 else 0
 
 
 def fetch_weather(opts, tz):
@@ -109,15 +115,18 @@ def fetch_weather(opts, tz):
         is_night = ha("states/sun.sun")["state"] == "below_horizon"
     except OSError as err:
         log.warning("sun.sun unavailable: %s", err)
-    change = 0
-    if opts.get("humidity_trend") and attrs.get("humidity") is not None:
-        try:
-            change = humidity_change(entity, attrs["humidity"])
-        except Exception as err:  # history is optional: show humidity without an arrow
-            log.warning("humidity history unavailable: %s", err)
+    change, reading = 0, opts.get("trend_reading", "none")
+    if reading in ("humidity", "pressure") and attrs.get(reading) is not None:
+        step = TREND_STEP.get("humidity" if reading == "humidity" else str(attrs.get("pressure_unit", "")).lower())
+        if step:
+            try:
+                change = trend_change(entity, reading, attrs[reading], step)
+            except Exception as err:  # history is optional: show the reading without an arrow
+                log.warning("%s history unavailable: %s", reading, err)
     return {"condition": state["state"], "temperature": attrs.get("temperature") or 0,
             "humidity": attrs.get("humidity") or 0, "apparent_temperature": attrs.get("apparent_temperature"),
-            "is_night": is_night, "alerts": alerts, "forecast": forecast, "humidity_change": change}
+            "pressure": attrs.get("pressure"), "pressure_unit": attrs.get("pressure_unit"),
+            "is_night": is_night, "alerts": alerts, "forecast": forecast, "trend_change": change}
 
 
 class Weather:
@@ -251,9 +260,11 @@ code {{ font-size: 13px; }}
 <div class="hint">Today's chance of rain or snow is shown at or above this. Foggy days always show FOG.</div>
 <div class="check"><input type="checkbox" id="show_smiley" name="show_smiley" value="on"{smiley_checked}>
 <label for="show_smiley" style="margin:0">Show a smiley when today's chance is below the threshold</label></div>
-<div class="check"><input type="checkbox" id="humidity_trend" name="humidity_trend" value="on"{trend_checked}>
-<label for="humidity_trend" style="margin:0">Show humidity and its trend in the alert spot when there's no alert</label></div>
-<div class="hint">An arrow shows when humidity rose or fell by 3 points or more over the last hour.</div>
+<label for="trend_reading">Alert spot when there's no alert</label>
+<select id="trend_reading" name="trend_reading">
+{trend_reading_options}
+</select>
+<div class="hint">Shows the reading with a green or red arrow when it rose or fell over the last hour: 3 points of humidity, or 0.02 inHg (0.7 hPa) of pressure.</div>
 <label for="reading">Reading under the temperature</label>
 <select id="reading" name="reading">
 {reading_options}
@@ -293,7 +304,6 @@ def render_page(settings, message="", error=False):
                                      None if settings["forecast_entity"] else "Choose a weather entity"),
         alert_options=options_html(alerts, settings["alerts_entity"], "None (no alert icon)"),
         smiley_checked=" checked" if settings["show_smiley"] else "",
-        trend_checked=" checked" if settings.get("humidity_trend") else "",
         precip_threshold=int(settings["precip_threshold"]),
         **{f"{name}_options": choice_html(name, settings[name]) for name in CHOICES})
 
@@ -322,8 +332,7 @@ def validate(form, tz):
     if not 1 <= threshold <= 100:
         raise ValueError("The rain and snow threshold must be a whole number from 1 to 100.")
     settings = {"forecast_entity": forecast, "alerts_entity": alerts,
-                "show_smiley": form.get("show_smiley", [""])[0] == "on", "precip_threshold": threshold,
-                "humidity_trend": form.get("humidity_trend", [""])[0] == "on"}
+                "show_smiley": form.get("show_smiley", [""])[0] == "on", "precip_threshold": threshold}
     for name, options in CHOICES.items():
         value = form.get(name, [options[0][0]])[0]
         if value not in {v for v, _ in options}:

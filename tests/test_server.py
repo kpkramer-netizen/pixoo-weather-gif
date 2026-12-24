@@ -6,7 +6,7 @@ from PIL import Image
 
 APP = pathlib.Path(__file__).resolve().parent.parent / "pixoo_weather_gif"
 SAMPLE = json.loads((pathlib.Path(__file__).resolve().parent / "sample_weather.json").read_text())
-MODE = {"state": "partlycloudy", "fail": False, "alerts": "0", "calls": 0, "past_humidity": 50}
+MODE = {"state": "partlycloudy", "fail": False, "alerts": "0", "calls": 0, "past_humidity": 50, "past_pressure": 29.90}
 
 class HA(BaseHTTPRequestHandler):
     def reply(self, obj, code=200):
@@ -24,8 +24,9 @@ class HA(BaseHTTPRequestHandler):
             {"entity_id": "sensor.power", "state": "5", "attributes": {"friendly_name": "Power"}}])
         if "/history/period/" in self.path:  # the state an hour ago
             past = MODE["past_humidity"]
-            return self.reply([[{"state": MODE["state"], "attributes": {"humidity": past}}]] if past is not None else [])
-        if "weather." in self.path: return self.reply({"state": MODE["state"], "attributes": {"temperature": 47.4, "humidity": 60, "apparent_temperature": 41.6}})
+            return self.reply([[{"state": MODE["state"], "attributes": {"humidity": past, "pressure": MODE["past_pressure"]}}]]
+                              if past is not None else [])
+        if "weather." in self.path: return self.reply({"state": MODE["state"], "attributes": {"temperature": 47.4, "humidity": 60, "apparent_temperature": 41.6, "pressure": 29.87, "pressure_unit": "inHg"}})
         if "alerts" in self.path: return self.reply({"state": MODE["alerts"]})
         if "sun.sun" in self.path: return self.reply({"state": "above_horizon"})
         self.reply({}, 404)
@@ -111,18 +112,18 @@ try:
     check("rejects an unknown choice", status == 400 and saved() is None)
     status, loc, _ = post({"forecast_entity": "weather.other", "alerts_entity": "", "show_smiley": "on",
                            "precip_threshold": "25", "reading": "feels_like", "clock_format": "24h",
-                           "date_format": "day_month", "alert_style": "solid", "humidity_trend": "on"})
+                           "date_format": "day_month", "alert_style": "solid", "trend_reading": "pressure"})
     check("saves and redirects relative to ingress", status == 303 and loc == "./?saved=1")
     check("settings written", saved() == {"forecast_entity": "weather.other", "alerts_entity": "", "show_smiley": True,
                                           "precip_threshold": 25, "reading": "feels_like", "clock_format": "24h",
                                           "date_format": "day_month", "alert_style": "solid",
-                                          "humidity_trend": True}, str(saved()))
+                                          "trend_reading": "pressure"}, str(saved()))
     page = get("/?saved=1", 18099)[2].decode()
     check("page reflects saved settings", "Saved." in page and 'value="weather.other" selected' in page
           and 'name="show_smiley" value="on" checked' in page and 'value="25"' in page
           and 'value="24h" selected' in page and 'value="day_month" selected' in page
           and 'value="solid" selected' in page and 'value="feels_like" selected' in page
-          and 'name="humidity_trend" value="on" checked' in page)
+          and 'value="pressure" selected' in page)
     check("GIF still served after a change", get()[0] == 200)
     MODE["fail"] = True
     check("keeps serving through HA failure (cached)", get()[0] == 200)
@@ -152,21 +153,30 @@ check("alert count read", w.data["alerts"] == 2)
 check("apparent temperature read", w.data["apparent_temperature"] == 41.6)
 MODE["alerts"] = "unknown"; w.fetched = 0; w.gif()
 check("bad alert state doesn't break the screen", w.data["alerts"] == 0)
-check("no humidity history asked for when the trend is off", w.data["humidity_change"] == 0)
-w.update(dict(w.opts, humidity_trend=True)); w.gif()
-check("humidity rising (50 -> 60)", w.data["humidity_change"] == 1)
+check("no trend when switched off", w.data["trend_change"] == 0 and w.data["pressure"] == 29.87)
+w.update(dict(w.opts, trend_reading="humidity")); w.gif()
+check("humidity rising (50 -> 60)", w.data["trend_change"] == 1)
 MODE["past_humidity"] = 70; w.fetched = 0; w.gif()
-check("humidity falling (70 -> 60)", w.data["humidity_change"] == -1)
+check("humidity falling (70 -> 60)", w.data["trend_change"] == -1)
 MODE["past_humidity"] = 58; w.fetched = 0; w.gif()
-check("small change shows no arrow (58 -> 60)", w.data["humidity_change"] == 0)
+check("small humidity change shows no arrow (58 -> 60)", w.data["trend_change"] == 0)
+w.update(dict(w.opts, trend_reading="pressure")); w.gif()
+check("pressure falling (29.90 -> 29.87 inHg)", w.data["trend_change"] == -1)
+MODE["past_pressure"] = 29.85; w.fetched = 0; w.gif()
+check("pressure rising by exactly 0.02 inHg", w.data["trend_change"] == 1)
+MODE["past_pressure"] = 29.86; w.fetched = 0; w.gif()
+check("0.01 inHg is steady", w.data["trend_change"] == 0)
 MODE["past_humidity"] = None; w.fetched = 0; w.gif()
-check("no history shows no arrow", w.data["humidity_change"] == 0 and w.data["humidity"] == 60)
+check("no history shows no arrow", w.data["trend_change"] == 0 and w.data["pressure"] == 29.87)
 
 # Settings precedence and the ingress-only check
 d = tempfile.mkdtemp()
 server.OPTIONS, server.SETTINGS = os.path.join(d, "options.json"), os.path.join(d, "settings.json")
 check("defaults with no files", server.load_settings() == server.DEFAULTS)
 json.dump({"forecast_entity": "weather.a", "alerts_entity": "sensor.a", "junk": 1}, open(server.OPTIONS, "w"))
+json.dump({"humidity_trend": True}, open(server.SETTINGS, "w"))
+check("1.4.x humidity checkbox carries over", server.load_settings()["trend_reading"] == "humidity")
+os.remove(server.SETTINGS)
 check("Configuration tab values used first", server.load_settings() == dict(server.DEFAULTS, forecast_entity="weather.a", alerts_entity="sensor.a"))
 server.save_settings({"forecast_entity": "weather.b", "alerts_entity": "", "show_smiley": True})
 check("settings page values win, older files get new defaults",

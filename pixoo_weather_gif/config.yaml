@@ -1,5 +1,5 @@
 name: Pixoo Weather GIF
-version: "1.4.1"
+version: "1.5.0"
 slug: pixoo_weather_gif
 description: Live animated 64x64 weather GIF for the Divoom Pixoo 64
 url: https://github.com/kpkramer-netizen/pixoo-weather-gif
@@ -28,7 +28,7 @@ options:
   clock_format: 12h
   date_format: month_day
   alert_style: blink
-  humidity_trend: false
+  trend_reading: none
 schema:
   forecast_entity: str?
   alerts_entity: str?
@@ -38,4 +38,4 @@ schema:
   clock_format: list(12h|24h)?
   date_format: list(month_day|day_month)?
   alert_style: list(blink|solid)?
-  humidity_trend: bool?
+  trend_reading: list(none|humidity|pressure)?

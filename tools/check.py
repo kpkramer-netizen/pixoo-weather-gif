@@ -9,7 +9,7 @@ w = json.loads((ROOT / "tests" / "sample_weather.json").read_text())
 
 t = time.perf_counter()
 GIF = pathlib.Path(tempfile.gettempdir()) / "pixoo_weather_check.gif"
-render.render_gif(dict(w, humidity_trend=True, humidity_change=1), GIF)  # preview shows the humidity trend
+render.render_gif(dict(w, trend_reading="pressure", pressure=29.68, pressure_unit="inHg", trend_change=-1), GIF)  # preview shows the pressure trend
 print(f"render {time.perf_counter() - t:.3f}s, {GIF.stat().st_size} bytes")
 
 g = Image.open(GIF)
@@ -38,7 +38,8 @@ sheet = Image.new("RGB", (5 * (64 * Z + 8), 4 * (64 * Z + 8)), (40, 40, 48))
 cases = [(c, False) for c in conds[:15]] + [("partlycloudy", True), ("sunny", True), ("windy-variant", True)]
 fc = ["sunny", "clear-night", "partlycloudy", "cloudy", "rainy", "pouring", "snowy", "lightning", "hail", "fog"]
 for n, (c, night) in enumerate(cases[:20]):
-    d = dict(w, condition=c, is_night=night, humidity_trend=True, humidity_change=(1, -1, 0)[n % 3])
+    d = dict(w, condition=c, is_night=night, trend_reading=("pressure", "humidity")[n % 2], pressure=29.68, pressure_unit="inHg",
+             trend_change=(1, -1, 0)[n % 3])
     d["forecast"] = [dict(x) for x in w["forecast"]]
     for k in range(1, 5):
         d["forecast"][k]["condition"] = fc[(n + k * 2) % len(fc)]
@@ -100,17 +101,18 @@ for n, ((x0, y0, x1, y1), side, at) in labels.items():
 canvas.save(ROOT / "docs" / "layout.png")
 print("layout", canvas.size)
 
-# The alert spot's four states, for the README: humidity rising, falling, steady, and an active alert
-states = [("Rising", dict(humidity_change=1)), ("Falling", dict(humidity_change=-1)),
-          ("Steady", dict(humidity_change=0)), ("Alert", dict(alerts=1))]
+# The alert spot's states, for the README: pressure rising and falling, humidity steady, and an active alert
+states = [("Pressure rising", dict(trend_reading="pressure", trend_change=1)),
+          ("Pressure falling", dict(trend_reading="pressure", trend_change=-1)),
+          ("Humidity steady", dict(trend_reading="humidity", trend_change=0)), ("Alert", dict(alerts=1))]
 Z, crop = 6, (render.GAP_X - 2, 7, 64, 19)  # the alert spot and the temperature
 cw, ch = (crop[2] - crop[0]) * Z, (crop[3] - crop[1]) * Z
 strip = Image.new("RGB", (len(states) * (cw + 16) + 16, ch + 48), (24, 24, 30))
 draw = ImageDraw.Draw(strip)
 for n, (name, extra) in enumerate(states):
-    f = render.render_frame(dict(w, humidity_trend=True, **extra), now, 0).crop(crop)
+    f = render.render_frame(dict(w, pressure=29.68, pressure_unit="inHg", **extra), now, 0).crop(crop)
     x = 16 + n * (cw + 16)
     strip.paste(f.resize((cw, ch), Image.NEAREST), (x, 12))
     draw.text((x + cw // 2, ch + 30), name, fill=(220, 220, 220), font=font, anchor="mm")
-strip.save(ROOT / "docs" / "humidity_trend.png")
-print("humidity trend", strip.size)
+strip.save(ROOT / "docs" / "alert_spot.png")
+print("alert spot", strip.size)

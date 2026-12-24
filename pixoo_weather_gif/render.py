@@ -37,11 +37,24 @@ FONT = {
     "-": "000000111000000", ":": "000010000010000", "%": "101001010100101", "!": "010010010000010",
 }
 
+NARROW = {".": "00001"}  # one-pixel-wide glyphs, one row per character, so a decimal point costs 2 px, not 4
+
+def advance(ch):
+    return 2 if ch in NARROW else 4
+
 def text_width(s, scale=1):
-    return (len(s) * 4 - 1) * scale if s else 0
+    return (sum(advance(ch) for ch in s) - 1) * scale if s else 0
 
 def draw_text(px, x, y, s, color, scale=1):
     for ch in s.upper():
+        if ch in NARROW:
+            for r, bit in enumerate(NARROW[ch]):
+                if bit == "1":
+                    for dy in range(scale):
+                        for dx in range(scale):
+                            put(px, x + dx, y + r * scale + dy, color)
+            x += advance(ch) * scale
+            continue
         bits = FONT.get(ch)
         if bits:
             for r in range(5):
@@ -146,8 +159,8 @@ ALERT_ICON = ["....R....", "...RRR...", "...RKR...", "..RRKRR..", "..RRKRR..", "
 SMILEY = ["..SSSSS..", ".SSSSSSS.", "SSKSSSKSS", "SSKSSSKSS", "SSSSSSSSS",
           "SKSSSSSKS", "SSKKKKKSS", ".SSSSSSS.", "..SSSSS.."]
 THERMO = [".W.", ".W.", ".W.", "RRR", ".R."]
-ARROW_UP = [".G.", "GGG", "G.G", ".G.", ".G."]  # humidity rising (green), 3x5 like the font
-ARROW_DOWN = [r.replace("G", "R") for r in ARROW_UP[::-1]]  # humidity falling (red)
+ARROW_UP = [".G.", "GGG", "G.G", ".G.", ".G."]  # trend rising (green), 3x5 like the font
+ARROW_DOWN = [r.replace("G", "R") for r in ARROW_UP[::-1]]  # trend falling (red)
 GAP_X = 27  # left edge of the alert icon and precipitation text, between the main icon and the readings
 MIN_CHANCE = 10
 
@@ -161,6 +174,20 @@ def date_text(now, fmt="month_day"):
     if fmt == "day_month":
         return f"{now.day}-{now.month:02d}"
     return f"{now.month}-{now.day:02d}"
+
+def trend_text(w):
+    """The reading for the alert spot, or None when it's switched off or missing."""
+    reading = w.get("trend_reading")
+    if reading == "humidity" and w.get("humidity") is not None:
+        return f"{round(w['humidity'])}%"
+    if reading == "pressure" and w.get("pressure") is not None:
+        unit = (w.get("pressure_unit") or "").lower()
+        if unit == "inhg":
+            return f"{w['pressure']:.2f}"
+        if unit == "kpa":
+            return f"{w['pressure']:.1f}"
+        return str(round(w["pressure"]))  # hPa, mbar, mmHg
+    return None
 
 def outlook(day, threshold=MIN_CHANCE):
     """Return (percent text, label) for a forecast day; either can be None.
@@ -205,14 +232,17 @@ def render_frame(w, now, i):
     if w.get("alerts"):
         if w.get("alert_style") == "solid" or (i // 5) % 2 == 0:  # blink: 1s on, 1s off
             blit(px, GAP_X, 9, ALERT_ICON)
-    elif w.get("humidity_trend") and w.get("humidity") is not None:
-        # No alert: humidity with an arrow when it rose or fell over the last hour
-        hum = f"{round(w['humidity'])}%"
-        if GAP_X + 4 + text_width(hum) <= tx - 1:  # keep a one-pixel gap before the temperature
-            arrow = {1: ARROW_UP, -1: ARROW_DOWN}.get(w.get("humidity_change"))
-            if arrow:
-                blit(px, GAP_X, 11, arrow)
-            draw_text(px, GAP_X + 4, 11, hum, COL["temp"])  # same white as the temperature
+    else:
+        # No alert: humidity or pressure, with an arrow when it rose or fell over the last hour
+        text = trend_text(w)
+        if text:
+            width = 4 + text_width(text)  # arrow, gap, reading
+            x = min(GAP_X, tx - 1 - width)  # shift left when needed, keeping a one-pixel gap before the temperature
+            if x >= GAP_X - 2:  # never closer than one pixel to the main icon
+                arrow = {1: ARROW_UP, -1: ARROW_DOWN}.get(w.get("trend_change"))
+                if arrow:
+                    blit(px, x, 11, arrow)
+                draw_text(px, x + 4, 11, text, COL["temp"])  # same white as the temperature
 
     today = w["forecast"][0]
     percent, label = outlook(today, w.get("precip_threshold", MIN_CHANCE))
