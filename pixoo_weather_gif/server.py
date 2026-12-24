@@ -20,7 +20,7 @@ INGRESS_ALLOW = set(os.environ.get("INGRESS_ALLOW", "172.30.32.2").split(","))
 REFRESH_S = 30  # the Pixoo asks about once a minute; weather never needs fetching more often
 DEFAULTS = {"forecast_entity": "", "alerts_entity": "", "show_smiley": False, "precip_threshold": 10,
             "reading": "humidity", "clock_format": "12h", "date_format": "month_day", "alert_style": "blink",
-            "trend_reading": "none"}
+            "trend_reading": "none", "aviation": False, "metar_entity": "", "station": ""}
 CHOICES = {  # setting: [(value, label)]; the first is the default
     "reading": [("humidity", "Humidity"), ("feels_like", "Feels like temperature")],
     "clock_format": [("12h", "12-hour (7:22P)"), ("24h", "24-hour (19:22)")],
@@ -80,6 +80,36 @@ def trend_change(entity, attribute, now_value, step):
     return 1 if delta >= step - 1e-9 else -1 if delta <= -step + 1e-9 else 0
 
 
+def ceiling(raw):
+    """Lowest broken, overcast or obscured layer in a raw METAR, in feet; 'NONE' when there is none."""
+    for token in (raw or "").split():
+        if token[:3] in ("BKN", "OVC") and token[3:6].isdigit():
+            return str(int(token[3:6]) * 100)
+        if token[:2] == "VV" and token[2:5].isdigit():
+            return str(int(token[2:5]) * 100)
+    return "NONE"
+
+
+def aviation(opts):
+    """The chosen station's METAR from the METAR sensor's 'stations' attribute, as display strings."""
+    stations = ha(f"states/{opts['metar_entity']}")["attributes"].get("stations") or {}
+    m = stations.get(opts["station"].upper())
+    if not m:
+        raise ValueError(f"{opts['station']} not in {opts['metar_entity']}")
+    wdir, wspd, wgst = m.get("wdir"), m.get("wspd") or 0, m.get("wgst")
+    if not wspd:
+        wind = "CALM"
+    else:
+        wind = ("VRB" if not isinstance(wdir, (int, float)) else f"{int(wdir):03d}") + f" {wspd}" + (f"G{wgst}" if wgst else "")
+    vis = str(m.get("visib", "")).rstrip("+")
+    try:
+        vis = f"{float(vis):g}"
+    except ValueError:
+        pass
+    return {"station": opts["station"].upper(), "category": m.get("fltCat") or "", "wind": wind,
+            "visibility": vis or "--", "ceiling": ceiling(m.get("rawOb"))}
+
+
 def fetch_weather(opts, tz):
     """Read Home Assistant into the shape render.py expects. Raises if the data is unusable."""
     entity = opts["forecast_entity"]
@@ -123,10 +153,23 @@ def fetch_weather(opts, tz):
                 change = trend_change(entity, reading, attrs[reading], step)
             except Exception as err:  # history is optional: show the reading without an arrow
                 log.warning("%s history unavailable: %s", reading, err)
+    avi, pressure_change = None, 0
+    if opts.get("aviation") and opts.get("metar_entity") and opts.get("station"):
+        try:
+            avi = aviation(opts)
+        except Exception as err:  # the aviation half then shows the forecast instead
+            log.warning("aviation data unavailable: %s", err)
+        step = TREND_STEP.get(str(attrs.get("pressure_unit", "")).lower())
+        if avi and step and attrs.get("pressure") is not None:
+            try:
+                pressure_change = trend_change(entity, "pressure", attrs["pressure"], step)
+            except Exception as err:
+                log.warning("pressure history unavailable: %s", err)
     return {"condition": state["state"], "temperature": attrs.get("temperature") or 0,
             "humidity": attrs.get("humidity") or 0, "apparent_temperature": attrs.get("apparent_temperature"),
             "pressure": attrs.get("pressure"), "pressure_unit": attrs.get("pressure_unit"),
-            "is_night": is_night, "alerts": alerts, "forecast": forecast, "trend_change": change}
+            "is_night": is_night, "alerts": alerts, "forecast": forecast, "trend_change": change,
+            "dew_point": attrs.get("dew_point"), "aviation": avi, "pressure_change": pressure_change}
 
 
 class Weather:
@@ -147,7 +190,7 @@ class Weather:
                 self.fetched = 0.0
             self.opts = dict(opts)
 
-    def gif(self):
+    def gif(self, bottom="forecast"):
         with self.lock:
             if time.monotonic() - self.fetched >= REFRESH_S or self.data is None:
                 try:
@@ -159,12 +202,12 @@ class Weather:
                 return None
             out = io.BytesIO()
             display = {k: self.opts.get(k, DEFAULTS[k]) for k in DISPLAY}
-            render.render_gif(dict(self.data, **display), out, now=datetime.now(self.tz))
+            render.render_gif(dict(self.data, **display), out, now=datetime.now(self.tz), bottom=bottom)
             return out.getvalue()
 
 
-def send_gif(handler, weather):
-    body = weather.gif()
+def send_gif(handler, weather, bottom="forecast"):
+    body = weather.gif(bottom)
     if body is None:
         handler.send_error(503, "Weather data not available yet")
         return
@@ -179,10 +222,13 @@ def send_gif(handler, weather):
 def make_handler(weather):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            if self.path.split("?")[0] not in ("/", "/weather.gif"):
+            path = self.path.split("?")[0]
+            if path in ("/", "/weather.gif"):
+                send_gif(self, weather)
+            elif path == "/aviation.gif":  # the forecast screen when the aviation page is off
+                send_gif(self, weather, "aviation")
+            else:
                 self.send_error(404)
-                return
-            send_gif(self, weather)
 
         def log_message(self, fmt, *args):
             log.debug(fmt, *args)
@@ -199,7 +245,9 @@ def entity_choices():
     alerts = sorted((s["entity_id"], s["attributes"].get("friendly_name", ""), s["state"])
                     for s in states if s["entity_id"].startswith("sensor.")
                     and "alert" in (s["entity_id"] + s["attributes"].get("friendly_name", "")).lower())
-    return weather, alerts, {s["entity_id"] for s in states}
+    metars = sorted((s["entity_id"], s["attributes"].get("friendly_name", ""), s["state"])
+                    for s in states if s["entity_id"].startswith("sensor.") and isinstance(s["attributes"].get("stations"), dict))
+    return weather, alerts, {s["entity_id"] for s in states}, metars
 
 
 def options_html(choices, selected, none_label=None):
@@ -282,10 +330,22 @@ code {{ font-size: 13px; }}
 <select id="alert_style" name="alert_style">
 {alert_style_options}
 </select>
+<h2>Aviation page</h2>
+<div class="check"><input type="checkbox" id="aviation" name="aviation" value="on"{aviation_checked}>
+<label for="aviation" style="margin:0">Serve an aviation screen at /aviation.gif</label></div>
+<div class="hint">Same top half; the bottom shows the station's flight category, wind, visibility and ceiling, with home pressure and dew point. Add it as a second GIF page in the Divoom integration. When it's off, /aviation.gif shows the forecast screen.</div>
+<label for="metar_entity">METAR sensor</label>
+<select id="metar_entity" name="metar_entity">
+{metar_options}
+</select>
+<div class="hint">A sensor with a <code>stations</code> attribute holding decoded METARs by station.</div>
+<label for="station">Station</label>
+<input type="text" id="station" name="station" value="{station}" maxlength="4" style="width:90px;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);text-transform:uppercase">
 <button type="submit">Save</button>
 </form>
 <div class="card preview">
 <img src="preview.gif?t={stamp}" alt="Current weather screen">
+<img src="preview-aviation.gif?t={stamp}" alt="Current aviation screen">
 <div><strong>Current screen</strong><div class="hint">The GIF is served at <code>http://&lt;home-assistant-ip&gt;:{port}/</code></div></div>
 </div>
 </main></body></html>"""
@@ -293,9 +353,9 @@ code {{ font-size: 13px; }}
 
 def render_page(settings, message="", error=False):
     try:
-        weather, alerts, _ = entity_choices()
+        weather, alerts, _, metars = entity_choices()
     except Exception as err:
-        weather, alerts = [], []
+        weather, alerts, metars = [], [], []
         message, error = f"Couldn't read entities from Home Assistant: {err}", True
     box = f'<div class="msg {"err" if error else "ok"}">{html.escape(message)}</div>' if message else ""
     return PAGE.format(
@@ -303,6 +363,9 @@ def render_page(settings, message="", error=False):
         weather_options=options_html(weather, settings["forecast_entity"],
                                      None if settings["forecast_entity"] else "Choose a weather entity"),
         alert_options=options_html(alerts, settings["alerts_entity"], "None (no alert icon)"),
+        metar_options=options_html(metars, settings.get("metar_entity", ""), "None"),
+        aviation_checked=" checked" if settings.get("aviation") else "",
+        station=html.escape(settings.get("station", "")),
         smiley_checked=" checked" if settings["show_smiley"] else "",
         precip_threshold=int(settings["precip_threshold"]),
         **{f"{name}_options": choice_html(name, settings[name]) for name in CHOICES})
@@ -318,7 +381,7 @@ def validate(form, tz):
 
     The chosen entity's forecast is fetched here, so a setting that can't produce a screen is never saved.
     """
-    weather, _, known = entity_choices()
+    weather, _, known, metars = entity_choices()
     forecast = form.get("forecast_entity", [""])[0]
     alerts = form.get("alerts_entity", [""])[0]
     if forecast not in {w[0] for w in weather}:
@@ -331,7 +394,18 @@ def validate(form, tz):
         threshold = 0
     if not 1 <= threshold <= 100:
         raise ValueError("The rain and snow threshold must be a whole number from 1 to 100.")
+    metar = form.get("metar_entity", [""])[0]
+    station = form.get("station", [""])[0].strip().upper()
+    want_aviation = form.get("aviation", [""])[0] == "on"
+    if metar and metar not in {m[0] for m in metars}:
+        raise ValueError(f"{metar} isn't a METAR sensor with a stations attribute.")
+    if want_aviation:
+        if not metar or not station:
+            raise ValueError("Choose a METAR sensor and a station for the aviation page, or switch it off.")
+        if station not in (ha(f"states/{metar}")["attributes"].get("stations") or {}):
+            raise ValueError(f"{station} isn't one of the stations in {metar}.")
     settings = {"forecast_entity": forecast, "alerts_entity": alerts,
+                "aviation": want_aviation, "metar_entity": metar, "station": station,
                 "show_smiley": form.get("show_smiley", [""])[0] == "on", "precip_threshold": threshold}
     for name, options in CHOICES.items():
         value = form.get(name, [options[0][0]])[0]
@@ -369,6 +443,8 @@ def make_settings_handler(weather):
             path, _, query = self.path.partition("?")
             if path == "/preview.gif":
                 send_gif(self, weather)
+            elif path == "/preview-aviation.gif":
+                send_gif(self, weather, "aviation")
             elif path == "/":
                 saved = "saved=1" in query
                 self.send_page(render_page(weather.opts, "Saved." if saved else ""))

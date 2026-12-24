@@ -9,7 +9,7 @@ w = json.loads((ROOT / "tests" / "sample_weather.json").read_text())
 
 t = time.perf_counter()
 GIF = pathlib.Path(tempfile.gettempdir()) / "pixoo_weather_check.gif"
-render.render_gif(dict(w, trend_reading="pressure", pressure=29.68, pressure_unit="inHg", trend_change=-1), GIF)  # preview shows the pressure trend
+render.render_gif(w, GIF)
 print(f"render {time.perf_counter() - t:.3f}s, {GIF.stat().st_size} bytes")
 
 g = Image.open(GIF)
@@ -38,8 +38,7 @@ sheet = Image.new("RGB", (5 * (64 * Z + 8), 4 * (64 * Z + 8)), (40, 40, 48))
 cases = [(c, False) for c in conds[:15]] + [("partlycloudy", True), ("sunny", True), ("windy-variant", True)]
 fc = ["sunny", "clear-night", "partlycloudy", "cloudy", "rainy", "pouring", "snowy", "lightning", "hail", "fog"]
 for n, (c, night) in enumerate(cases[:20]):
-    d = dict(w, condition=c, is_night=night, trend_reading=("pressure", "humidity")[n % 2], pressure=29.68, pressure_unit="inHg",
-             trend_change=(1, -1, 0)[n % 3])
+    d = dict(w, condition=c, is_night=night)
     d["forecast"] = [dict(x) for x in w["forecast"]]
     for k in range(1, 5):
         d["forecast"][k]["condition"] = fc[(n + k * 2) % len(fc)]
@@ -116,3 +115,34 @@ for n, (name, extra) in enumerate(states):
     draw.text((x + cw // 2, ch + 30), name, fill=(220, 220, 220), font=font, anchor="mm")
 strip.save(ROOT / "docs" / "alert_spot.png")
 print("alert spot", strip.size)
+
+# The main icons, frame 0, enlarged
+import icons
+Z, cols = 8, 6
+kinds = icons.KINDS
+rows = (len(kinds) + cols - 1) // cols
+sheet = Image.new("RGB", (cols * (22 * Z + 20) + 20, rows * (22 * Z + 50) + 20), (24, 24, 30))
+draw = ImageDraw.Draw(sheet)
+for n, kind in enumerate(kinds):
+    x, y = 20 + (n % cols) * (22 * Z + 20), 20 + (n // cols) * (22 * Z + 50)
+    tile = Image.new("RGB", (22, 22), (0, 0, 0))
+    ic = icons.draw(kind, 0)
+    tile.paste(ic, (0, 0), ic)
+    sheet.paste(tile.resize((22 * Z, 22 * Z), Image.NEAREST), (x, y))
+    draw.text((x + 11 * Z, y + 22 * Z + 18), kind.replace("-", " "), fill=(220, 220, 220), font=font, anchor="mm")
+sheet.save(ROOT / "docs" / "icons.png")
+print("icons", sheet.size)
+
+# The aviation screen for each flight category
+a = dict(w, condition="partlycloudy", temperature=38, pressure=29.72, pressure_unit="inHg", dew_point=28)
+cases = [("VFR", "250 9", "10", "6000", 1, 24), ("MVFR", "220 18G32", "10", "2300", -1, 28),
+         ("IFR", "CALM", "2", "800", -1, 35), ("LIFR", "040 6", "0.5", "200", 0, 36)]
+Z = 5
+sheet = Image.new("RGB", (len(cases) * (64 * Z + 16) + 16, 64 * Z + 32), (24, 24, 30))
+for n, (cat, wind, vis, cig, change, dew) in enumerate(cases):
+    d = dict(a, dew_point=dew, pressure_change=change,
+             aviation={"station": "KMFD", "category": cat, "wind": wind, "visibility": vis, "ceiling": cig})
+    f = render.render_frame(d, render.datetime(2026, 12, 24, 12, 30), 0, "aviation")
+    sheet.paste(f.resize((64 * Z, 64 * Z), Image.NEAREST), (16 + n * (64 * Z + 16), 16))
+sheet.save(ROOT / "docs" / "aviation.png")
+print("aviation", sheet.size)

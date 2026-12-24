@@ -1,27 +1,20 @@
 """Render the 64x64 Pixoo weather GIF from weather data and baked sprites.
 
-Usage: python render.py weather.json [out.gif]
+Usage: python render.py weather.json [out.gif] [aviation]
 Runtime dependency: Pillow only.
 """
 import json, pathlib, sys
 from datetime import date, datetime
 from PIL import Image
 
+import icons
+
 ROOT = pathlib.Path(__file__).parent
-FRAMES, FRAME_MS, MAIN = 20, 200, 22  # MAIN must match the sprites' size (tools/bake_sprites.py)
+FRAMES, FRAME_MS, MAIN = 20, 200, icons.S  # 22 px main icon
 BLACK = (0, 0, 0)
 
-# ---- Same condition-to-icon mapping as animated-weather-card: (day, night) ----
-ICON_MAP = {
-    "clear-night": ("night", "night"), "sunny": ("day", "night"),
-    "partlycloudy": ("cloudy-day-3", "cloudy-night-3"), "cloudy": ("cloudy", "cloudy"),
-    "fog": ("cloudy", "cloudy"), "windy": ("cloudy", "cloudy"),
-    "windy-variant": ("cloudy-day-2", "cloudy-night-2"), "rainy": ("rainy-5", "rainy-5"),
-    "pouring": ("rainy-6", "rainy-6"), "lightning": ("thunder", "thunder"),
-    "lightning-rainy": ("thunder", "thunder"), "snowy": ("snowy-5", "snowy-5"),
-    "snowy-rainy": ("rainy-7", "rainy-7"), "hail": ("rainy-7", "rainy-7"),
-    "exceptional": ("cloudy", "cloudy"),
-}
+# ---- Condition -> (day icon, night icon), from icons.py ----
+ICON_MAP = icons.CONDITIONS
 
 # ---- 3x5 pixel font ----
 FONT = {
@@ -138,15 +131,12 @@ def icon12(px, x, y, cond, i):
     else:
         blit(px, x, y + 3, CLOUD)
 
-# ---- Baked 22px sprites ----
+# ---- Main icon: original face icons drawn in icons.py ----
 _cache = {}
 def main_icon(cond, night):
     name = ICON_MAP.get(cond, ("cloudy", "cloudy"))[1 if night else 0]
     if name not in _cache:
-        sheet = Image.open(ROOT / "sprites" / f"{name}.png").convert("RGBA")
-        # Boost partial alpha so thin details (raindrops, rays) stay visible on black.
-        sheet.putalpha(sheet.getchannel("A").point(lambda a: min(255, int(a * 1.6))))
-        _cache[name] = sheet
+        _cache[name] = icons.sheet(name, FRAMES)
     return _cache[name]
 
 # ---- Layout ----
@@ -161,6 +151,9 @@ SMILEY = ["..SSSSS..", ".SSSSSSS.", "SSKSSSKSS", "SSKSSSKSS", "SSSSSSSSS",
 THERMO = [".W.", ".W.", ".W.", "RRR", ".R."]
 ARROW_UP = [".G.", "GGG", "G.G", ".G.", ".G."]  # trend rising (green), 3x5 like the font
 ARROW_DOWN = [r.replace("G", "R") for r in ARROW_UP[::-1]]  # trend falling (red)
+# Aviation half: flight category colours as on aviation weather charts; grey labels, white values
+CAT_COL = {"VFR": (40, 200, 80), "MVFR": (70, 140, 255), "IFR": (255, 60, 45), "LIFR": (230, 70, 230)}
+LABEL, VALUE = (120, 130, 150), (235, 235, 235)
 GAP_X = 27  # left edge of the alert icon and precipitation text, between the main icon and the readings
 MIN_CHANCE = 10
 
@@ -181,12 +174,7 @@ def trend_text(w):
     if reading == "humidity" and w.get("humidity") is not None:
         return f"{round(w['humidity'])}%"
     if reading == "pressure" and w.get("pressure") is not None:
-        unit = (w.get("pressure_unit") or "").lower()
-        if unit == "inhg":
-            return f"{w['pressure']:.2f}"
-        if unit == "kpa":
-            return f"{w['pressure']:.1f}"
-        return str(round(w["pressure"]))  # hPa, mbar, mmHg
+        return pressure_text(w["pressure"], w.get("pressure_unit"))
     return None
 
 def outlook(day, threshold=MIN_CHANCE):
@@ -202,7 +190,7 @@ def outlook(day, threshold=MIN_CHANCE):
         return None, None
     return f"{chance}%", "SNOW" if condition in ("snowy", "snowy-rainy") else "RAIN"
 
-def render_frame(w, now, i):
+def render_frame(w, now, i, bottom="forecast"):
     img = Image.new("RGB", (64, 64), BLACK)
     px = img.load()
 
@@ -274,6 +262,10 @@ def render_frame(w, now, i):
     for x in range(64):
         px[x, 32] = COL["rule"]
 
+    if bottom == "aviation" and w.get("aviation"):
+        draw_aviation(px, w)
+        return img
+
     # Next four days, 16px columns: label, icon + rain bar, high, low
     for n, day in enumerate(w["forecast"][1:5]):
         cx = n * 16
@@ -288,11 +280,41 @@ def render_frame(w, now, i):
         draw_text(px, cx + (16 - text_width(l)) // 2 + 1, 59, l, COL["lo"])
     return img
 
-def render_gif(w, out, now=None):
+def pressure_text(value, unit):
+    unit = (unit or "").lower()
+    if unit == "inhg":
+        return f"{value:.2f}"
+    if unit == "kpa":
+        return f"{value:.1f}"
+    return str(round(value))  # hPa, mbar, mmHg
+
+def draw_aviation(px, w):
+    """Bottom half: the METAR station's flight category, wind, visibility and ceiling, then home pressure and dew point."""
+    a = w["aviation"]
+    draw_text(px, 0, 35, a["station"], VALUE)
+    cat = a.get("category") or ""
+    draw_text(px, 63 - text_width(cat), 35, cat, CAT_COL.get(cat, VALUE))
+    baro = pressure_text(w["pressure"], w.get("pressure_unit")) if w.get("pressure") is not None else "--"
+    dew = w.get("dew_point")
+    rows = [[("WND ", LABEL), (a.get("wind") or "--", VALUE)],
+            [("VIS ", LABEL), (a.get("visibility") or "--", VALUE), (" CIG ", LABEL), (a.get("ceiling") or "--", VALUE)],
+            [("BARO ", LABEL), (baro, VALUE)],
+            [("DEW ", LABEL), (str(round(dew)) if dew is not None else "--", VALUE)]]
+    if dew is not None and w.get("temperature") is not None:
+        rows[3] += [("  SPR ", LABEL), (str(round(w["temperature"] - dew)), VALUE)]
+    for n, parts in enumerate(rows):
+        x, y = 0, 41 + n * 6
+        for text, col in parts:
+            draw_text(px, x, y, text, col)
+            x += sum(advance(ch) for ch in text)
+        if n == 2 and w.get("pressure_change") in (1, -1):
+            blit(px, x + 1, y, ARROW_UP if w["pressure_change"] > 0 else ARROW_DOWN)
+
+def render_gif(w, out, now=None, bottom="forecast"):
     """Write the GIF to a path or binary stream. now defaults to w["captured"], then the clock."""
     if now is None:
         now = datetime.fromisoformat(w["captured"]) if w.get("captured") else datetime.now()
-    frames = [render_frame(w, now, i) for i in range(FRAMES)]
+    frames = [render_frame(w, now, i, bottom) for i in range(FRAMES)]
     # One shared palette across all frames, so colors can't flicker between frames.
     strip = Image.new("RGB", (64, 64 * FRAMES))
     for i, f in enumerate(frames):
@@ -306,5 +328,5 @@ def render_gif(w, out, now=None):
 if __name__ == "__main__":
     src = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else str(ROOT / "weather.gif")
-    render_gif(json.loads(pathlib.Path(src).read_text()), out)
+    render_gif(json.loads(pathlib.Path(src).read_text()), out, bottom=sys.argv[3] if len(sys.argv) > 3 else "forecast")
     print("wrote", out)

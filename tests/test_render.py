@@ -139,5 +139,28 @@ check("left out beside a negative 2-digit temperature", blank(frame(temperature=
 f = frame(trend_change=1, alerts=1, i=5, **P)
 check("alert takes the spot, even while blinking off", blank(f, SPOT))
 
+# Aviation half
+AV = dict(aviation={"station": "KMFD", "category": "MVFR", "wind": "220 18G32", "visibility": "10", "ceiling": "2300"},
+          pressure=29.72, pressure_unit="inHg", dew_point=28, pressure_change=-1)
+def avi(**kw):
+    today = {"date": "2026-11-06", "condition": "rainy", "temperature": 49, "templow": 37, "precipitation_probability": 37}
+    w = {"condition": "cloudy", "temperature": 38, "humidity": 66, "alerts": 0,
+         "forecast": [today] + [dict(today, date=f"2026-11-{d:02d}") for d in range(7, 11)], **AV, **kw}
+    return render.render_frame(w, NOW, 0, "aviation"), render.render_frame(w, NOW, 0)
+a, fc = avi()
+check("top half identical on both screens", list(a.crop((0, 0, 64, 33)).getdata()) == list(fc.crop((0, 0, 64, 33)).getdata()))
+check("bottom halves differ", list(a.crop((0, 33, 64, 64)).getdata()) != list(fc.crop((0, 33, 64, 64)).getdata()))
+check("MVFR drawn in blue", render.CAT_COL["MVFR"] in a.crop((44, 35, 64, 40)).getdata())
+check("pressure falling arrow on the BARO row", render.PAL["R"] in a.crop((40, 53, 64, 58)).getdata())
+for cat in ("VFR", "IFR", "LIFR"):
+    img, _ = avi(aviation=dict(AV["aviation"], category=cat))
+    check(f"{cat} colour", render.CAT_COL[cat] in img.crop((44, 35, 64, 40)).getdata())
+img, _ = avi(aviation=dict(AV["aviation"], ceiling="12000"))
+check("widest VIS/CIG row stays on screen", img.getpixel((63, 47)) == render.BLACK)
+img, fc2 = avi(aviation=None)
+check("no aviation data: forecast instead", list(img.getdata()) == list(fc2.getdata()))
+img, _ = avi(dew_point=None, pressure=None, pressure_change=0)
+check("missing pressure and dew point show dashes", render.VALUE in img.crop((20, 53, 40, 64)).getdata())
+
 print("ALL PASS" if ok else "FAILURES")
 sys.exit(0 if ok else 1)

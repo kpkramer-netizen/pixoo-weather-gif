@@ -8,6 +8,9 @@ APP = pathlib.Path(__file__).resolve().parent.parent / "pixoo_weather_gif"
 SAMPLE = json.loads((pathlib.Path(__file__).resolve().parent / "sample_weather.json").read_text())
 MODE = {"state": "partlycloudy", "fail": False, "alerts": "0", "calls": 0, "past_humidity": 50, "past_pressure": 29.90}
 
+METARS = {"KMFD": {"rawOb": "METAR KMFD 241652Z 22018G32KT 10SM SCT016 BKN023 OVC029 M01/M06 A2972", "fltCat": "MVFR",
+                   "wdir": 220, "wspd": 18, "wgst": 32, "visib": "10+"}}
+
 class HA(BaseHTTPRequestHandler):
     def reply(self, obj, code=200):
         b = json.dumps(obj).encode()
@@ -21,12 +24,14 @@ class HA(BaseHTTPRequestHandler):
             {"entity_id": "weather.other", "state": "sunny", "attributes": {"friendly_name": "Other"}},
             {"entity_id": "weather.noforecast", "state": "sunny", "attributes": {"friendly_name": "No forecast"}},
             {"entity_id": "sensor.alerts", "state": MODE["alerts"], "attributes": {"friendly_name": "Weather Alerts"}},
-            {"entity_id": "sensor.power", "state": "5", "attributes": {"friendly_name": "Power"}}])
+            {"entity_id": "sensor.power", "state": "5", "attributes": {"friendly_name": "Power"}},
+            {"entity_id": "sensor.metars", "state": "1", "attributes": {"friendly_name": "METARs", "stations": METARS}}])
         if "/history/period/" in self.path:  # the state an hour ago
             past = MODE["past_humidity"]
             return self.reply([[{"state": MODE["state"], "attributes": {"humidity": past, "pressure": MODE["past_pressure"]}}]]
                               if past is not None else [])
         if "weather." in self.path: return self.reply({"state": MODE["state"], "attributes": {"temperature": 47.4, "humidity": 60, "apparent_temperature": 41.6, "pressure": 29.87, "pressure_unit": "inHg"}})
+        if "sensor.metars" in self.path: return self.reply({"state": "1", "attributes": {"stations": METARS}})
         if "alerts" in self.path: return self.reply({"state": MODE["alerts"]})
         if "sun.sun" in self.path: return self.reply({"state": "above_horizon"})
         self.reply({}, 404)
@@ -81,7 +86,10 @@ try:
         except OSError: time.sleep(0.2)
     im = Image.open(io.BytesIO(body))
     check("serves a GIF", status == 200 and ctype == "image/gif" and im.format == "GIF")
-    check("64x64, 20 frames", im.size == (64, 64) and im.n_frames == 20, f"{im.size} {im.n_frames} {len(body)} bytes")
+    total = 0
+    for k in range(im.n_frames):
+        im.seek(k); total += im.info.get("duration", 0)
+    check("64x64, 4 s loop", im.size == (64, 64) and total == 4000, f"{im.size} {im.n_frames} frames {total} ms {len(body)} bytes")
     check("alias path", get("/weather.gif")[0] == 200)
     try: get("/nope"); check("404 on other paths", False)
     except urllib.error.HTTPError as e: check("404 on other paths", e.code == 404)
@@ -117,7 +125,8 @@ try:
     check("settings written", saved() == {"forecast_entity": "weather.other", "alerts_entity": "", "show_smiley": True,
                                           "precip_threshold": 25, "reading": "feels_like", "clock_format": "24h",
                                           "date_format": "day_month", "alert_style": "solid",
-                                          "trend_reading": "pressure"}, str(saved()))
+                                          "trend_reading": "pressure", "aviation": False, "metar_entity": "", "station": ""},
+          str(saved()))
     page = get("/?saved=1", 18099)[2].decode()
     check("page reflects saved settings", "Saved." in page and 'value="weather.other" selected' in page
           and 'name="show_smiley" value="on" checked' in page and 'value="25"' in page
@@ -125,6 +134,16 @@ try:
           and 'value="solid" selected' in page and 'value="feels_like" selected' in page
           and 'value="pressure" selected' in page)
     check("GIF still served after a change", get()[0] == 200)
+    check("aviation GIF served while the page is off", get("/aviation.gif")[1] == "image/gif")
+    status, _, body = post({"forecast_entity": "weather.test", "aviation": "on", "metar_entity": "sensor.metars", "station": "KXYZ"})
+    check("rejects a station the sensor doesn't have", status == 400 and "KXYZ" in body)
+    status, _, body = post({"forecast_entity": "weather.test", "aviation": "on"})
+    check("aviation needs a sensor and station", status == 400)
+    status, _, _ = post({"forecast_entity": "weather.test", "aviation": "on", "metar_entity": "sensor.metars", "station": "kmfd"})
+    check("aviation saved, station upper-cased", status == 303 and saved()["aviation"] and saved()["station"] == "KMFD")
+    page = get("/", 18099)[2].decode()
+    check("lists METAR sensors", 'value="sensor.metars" selected' in page and 'name="aviation" value="on" checked' in page)
+    check("aviation preview served", get("/preview-aviation.gif", 18099)[1] == "image/gif")
     MODE["fail"] = True
     check("keeps serving through HA failure (cached)", get()[0] == 200)
 finally:
@@ -168,6 +187,22 @@ MODE["past_pressure"] = 29.86; w.fetched = 0; w.gif()
 check("0.01 inHg is steady", w.data["trend_change"] == 0)
 MODE["past_humidity"] = None; w.fetched = 0; w.gif()
 check("no history shows no arrow", w.data["trend_change"] == 0 and w.data["pressure"] == 29.87)
+MODE["past_humidity"] = 50; MODE["past_pressure"] = 29.90
+w.update(dict(w.opts, trend_reading="none", aviation=True, metar_entity="sensor.metars", station="KMFD")); w.gif("aviation")
+a = w.data["aviation"]
+check("METAR decoded", a == {"station": "KMFD", "category": "MVFR", "wind": "220 18G32", "visibility": "10", "ceiling": "2300"}, str(a))
+check("pressure trend for the aviation page", w.data["pressure_change"] == -1)
+check("ceiling: lowest broken or overcast layer", server.ceiling("SCT016 BKN023 OVC029") == "2300")
+check("ceiling: vertical visibility", server.ceiling("1/4SM FG VV002") == "200")
+check("ceiling: none", server.ceiling("10SM FEW050 SCT250") == "NONE")
+METARS["KMFD"].update(wspd=0, wgst=None, visib=0.5)
+w.fetched = 0; w.gif("aviation")
+check("calm wind and fractional visibility", w.data["aviation"]["wind"] == "CALM" and w.data["aviation"]["visibility"] == "0.5")
+METARS["KMFD"].update(wdir="VRB", wspd=4)
+w.fetched = 0; w.gif("aviation")
+check("variable wind", w.data["aviation"]["wind"] == "VRB 4")
+w.update(dict(w.opts, station="KXYZ")); w.gif("aviation")
+check("missing station: no aviation data, GIF still served", w.data["aviation"] is None and w.gif("aviation") is not None)
 
 # Settings precedence and the ingress-only check
 d = tempfile.mkdtemp()
