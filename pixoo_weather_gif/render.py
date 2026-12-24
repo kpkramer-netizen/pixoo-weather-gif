@@ -64,7 +64,8 @@ def put(px, x, y, color):
 
 # ---- Hand-drawn 12px forecast icons, in the card icons' colors ----
 PAL = {"O": (255, 165, 0), "W": (255, 255, 255), "B": (87, 160, 238), "L": (145, 192, 248), "Y": (255, 232, 150),
-       "R": (255, 60, 45), "K": BLACK, "S": (255, 165, 0), "G": (40, 210, 80)}
+       "R": (255, 60, 45), "K": BLACK, "S": (255, 165, 0), "G": (40, 210, 80),
+       "M": (250, 232, 150), "F": (150, 156, 172), "I": (205, 232, 255)}  # moon (as the big moon), fog/wind grey, ice
 CLOUD = ["....WWWW....",
          "...WBBBBWWW.",
          "..WBBBBBBBBW",
@@ -89,12 +90,17 @@ def blit(px, x, y, rows, swap=None):
             if ch != ".":
                 put(px, x + c, y + r, PAL[(swap or {}).get(ch, ch)])
 
+def flake(px, x, y, color):
+    """A 3x3 plus-shaped snowflake centred on (x, y)."""
+    for dx, dy in ((0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)):
+        put(px, x + dx, y + dy, color)
+
 def icon12(px, x, y, cond, i):
     """Draw a 12x12 icon. i is the frame (0-19); every cycle divides 20 so it loops cleanly."""
     if cond == "sunny":
         blit(px, x, y, SUN[(i // 5) % 2])
     elif cond == "clear-night":
-        blit(px, x, y, MOON)
+        blit(px, x, y, MOON, {"O": "M"})
         if (i // 5) % 2:
             put(px, x + 8, y + 2, PAL["W"])
         else:
@@ -105,7 +111,20 @@ def icon12(px, x, y, cond, i):
             for dx, dy in ((1, 1), (7, 1), (1, 6), (7, 6)):
                 put(px, x + dx, y + dy, BLACK)
         blit(px, x, y + 5, CLOUD)
-    elif cond in ("cloudy", "fog", "windy", "exceptional"):
+    elif cond == "fog":
+        blit(px, x, y + 1, CLOUD)
+        for n, row in enumerate((9, 11)):  # grey fog bands drift a pixel each second
+            off = ((i // 5) + n) % 2
+            for dx in range(12):
+                if (dx + off) % 4 != 3:
+                    put(px, x + dx, y + row, PAL["F"])
+    elif cond == "windy":
+        blit(px, x, y, CLOUD)
+        for n, (row, start, length) in enumerate(((8, 0, 9), (10, 3, 9))):  # wind streaks slide right and back
+            off = ((i // 5) + n) % 2
+            for dx in range(length):
+                put(px, x + start + off + dx - n, y + row, PAL["F"])
+    elif cond in ("cloudy", "exceptional"):
         back = (i // 5) % 2  # pale rear cloud drifts one pixel
         blit(px, x + back, y + 1, REAR_CLOUD)
         blit(px, x, y + 4, CLOUD)
@@ -117,13 +136,26 @@ def icon12(px, x, y, cond, i):
             for d in (0, 1):
                 if 8 <= 7 + p + d <= 11:
                     put(px, x + cx, y + 7 + p + d, PAL["L"])
-    elif cond in ("snowy", "snowy-rainy", "hail"):
+    elif cond == "snowy":  # white flakes, drifting down a pixel at a time
         blit(px, x, y, CLOUD)
-        color = PAL["W"] if cond == "snowy" else PAL["L"]
-        for n, cx in enumerate((2, 6, 10)):
-            p = ((i // 4) + n * 2) % 5
-            if p <= 3:
-                put(px, x + cx, y + 8 + p, color)
+        for n, cx in enumerate((2, 8)):
+            cy = y + 9 + ((i // 5) + n) % 2  # a row clear of the cloud's white edge
+            flake(px, x + cx, cy, PAL["W"])
+    elif cond == "snowy-rainy":  # sleet: one flake and falling drops
+        blit(px, x, y, CLOUD)
+        flake(px, x + 2, y + 9 + (i // 5) % 2, PAL["W"])
+        for n, cx in enumerate((7, 10)):
+            p = ((i // 2) + n * 2) % 5
+            for d in (0, 1):
+                if 8 <= 7 + p + d <= 11:
+                    put(px, x + cx, y + 7 + p + d, PAL["L"])
+    elif cond == "hail":  # 2x2 ice pellets bouncing
+        blit(px, x, y, CLOUD)
+        for n, cx in enumerate((1, 5, 9)):
+            cy = y + 8 + (0, 1, 2, 1, 0)[((i // 2) + n * 2) % 5]  # 10-frame bounce, so the loop stays seamless
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    put(px, x + cx + dx, cy + dy, PAL["I"])
     elif cond in ("lightning", "lightning-rainy"):
         blit(px, x, y, CLOUD)
         flash = i in (0, 1, 10, 11)
