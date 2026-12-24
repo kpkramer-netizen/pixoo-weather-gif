@@ -78,7 +78,7 @@ SUN = [[".....OO.....", ".....OO.....", "..O......O..", "....OOOO....", "...OOOO
         ".O.OOOOOO.O.", "...OOOOOO...", "..O.OOOO.O..", ".O........O.", ".....OO.....", "............"]]
 MOON = ["....OOOO....", "..OOOOO.....", ".OOOOO......", ".OOOO.......", "OOOOO.......", "OOOOO.......",
         "OOOOO.......", ".OOOOO.....O", ".OOOOOO...OO", "..OOOOOOOOO.", "....OOOOOO..", "............"]
-SMALL_SUN = ["...O....", ".O...O..", "...OOO..", "..OOOOO.", "O.OOOOO.", "..OOOOO.", ".O.OOO.O", "........"]
+SMALL_SUN = ["....O.....", ".O.....O..", "...OOO....", "..OOOOO...", "O.OOOOO.O.", "..OOOOO...", ".O.OOO.O..", "....O....."]
 SMALL_MOON = ["..OOO...", ".OOO....", "OOO.....", "OOO.....", "OOOO...O", ".OOOOOOO", "..OOOOO.", "........"]
 BOLT = ["..OO", ".OO.", "OOOO", ".OO.", ".O.."]
 REAR_CLOUD = ["..LLL...", ".LLLLLL.", "LLLLLLLL", "LLLLLLLL", "LLLLLLLL"]
@@ -101,8 +101,8 @@ def icon12(px, x, y, cond, i):
             put(px, x + 10, y + 5, PAL["W"])
     elif cond in ("partlycloudy", "windy-variant"):
         blit(px, x, y, SMALL_SUN)
-        if (i // 5) % 2:  # rays twinkle
-            for dx, dy in ((3, 0), (1, 1), (5, 1), (0, 4), (1, 6)):
+        if (i // 5) % 2:  # rays twinkle: the diagonal rays rest every other second
+            for dx, dy in ((1, 1), (7, 1), (1, 6), (7, 6)):
                 put(px, x + dx, y + dy, BLACK)
         blit(px, x, y + 5, CLOUD)
     elif cond in ("cloudy", "fog", "windy", "exceptional"):
