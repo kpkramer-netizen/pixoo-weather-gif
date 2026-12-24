@@ -73,10 +73,12 @@ def cloud(img, ox, oy, scale, col, shade, face=None, frame=0):
     paint(img, pts, col)
     paint(img, {(x, y) for x, y in pts if y >= bottom - 1}, shade)
     if face:
-        ex, ey = round(ox + 10 * scale), round(oy + 7 * scale) - (2 if face == "sad" else 0)  # the frown sits lower, so lift it clear of the shaded base
+        # The frown and the storm's mouth sit lower, so lift those faces clear of the shaded base
+        ex, ey = round(ox + 10 * scale), round(oy + 7 * scale) - {"sad": 2, "grumpy": 1}.get(face, 0)
         blink = frame in BLINK or face == "sleepy"
+        top = ey - 1 if face == "happy" else ey  # a smile's corners rise, so its eyes sit a pixel higher
         for dx in (-3, 3):
-            paint(img, {(ex + dx, ey)} if blink else {(ex + dx, ey - 1), (ex + dx, ey)}, C["face"])
+            paint(img, {(ex + dx, top)} if blink else {(ex + dx, top - 1), (ex + dx, top)}, C["face"])
         if face == "happy":
             paint(img, {(ex - 1, ey + 2), (ex, ey + 2), (ex + 1, ey + 2), (ex - 2, ey + 1), (ex + 2, ey + 1)}, C["face"])
         elif face == "sad":
