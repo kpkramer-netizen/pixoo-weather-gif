@@ -102,7 +102,7 @@ python tools/check.py
 
 `tests/test_server.py` runs the server against a mock Home Assistant API. `tests/test_render.py` checks the area beside the main icon and the display settings. `tools/check.py` validates the GIF and rebuilds the images in `docs/`, including the labeled layout diagram.
 
-The 24px icon sprites in `pixoo_weather_gif/sprites` are generated once from the SVGs in `tools/source_icons`, and only need rebuilding if the icons change. That step also needs the `playwright` package and Microsoft Edge:
+The 22px icon sprites in `pixoo_weather_gif/sprites` are generated once from the SVGs in `tools/source_icons`, and only need rebuilding if the icons change. That step also needs the `playwright` package and Microsoft Edge (or Chrome, with `BROWSER_CHANNEL=chrome`). The size it bakes must match `MAIN` in `render.py`:
 
 ```bash
 python tools/bake_sprites.py

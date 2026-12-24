@@ -8,7 +8,7 @@ from datetime import date, datetime
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).parent
-FRAMES, FRAME_MS, MAIN = 20, 200, 24
+FRAMES, FRAME_MS, MAIN = 20, 200, 22  # MAIN must match the sprites' size (tools/bake_sprites.py)
 BLACK = (0, 0, 0)
 
 # ---- Same condition-to-icon mapping as animated-weather-card: (day, night) ----
@@ -138,7 +138,7 @@ def icon12(px, x, y, cond, i):
     else:
         blit(px, x, y + 3, CLOUD)
 
-# ---- Baked 24px sprites ----
+# ---- Baked 22px sprites ----
 _cache = {}
 def main_icon(cond, night):
     name = ICON_MAP.get(cond, ("cloudy", "cloudy"))[1 if night else 0]
@@ -217,10 +217,10 @@ def render_frame(w, now, i):
     for x in range(64):
         px[x, 6] = COL["rule"]
 
-    # Current: animated 24px icon, alert icon (or humidity trend), precipitation outlook, temperature, humidity, today's high/low
+    # Current: animated 22px icon, alert icon (or humidity trend), precipitation outlook, temperature, humidity, today's high/low
     sheet = main_icon(w["condition"], w.get("is_night", False))
     frame = sheet.crop((i * MAIN, 0, (i + 1) * MAIN, MAIN))
-    img.paste(frame, (0, 8), frame)
+    img.paste(frame, (0, 9), frame)  # centred in rows 8-31
 
     temp = str(round(w["temperature"]))
     tw = text_width(temp, 2)
@@ -237,8 +237,8 @@ def render_frame(w, now, i):
         text = trend_text(w)
         if text:
             width = 4 + text_width(text)  # arrow, gap, reading
-            x = min(GAP_X, tx - 1 - width)  # shift left when needed, keeping a one-pixel gap before the temperature
-            if x >= GAP_X - 2:  # never closer than one pixel to the main icon
+            x = min(GAP_X, tx - 2 - width)  # shift left when needed, keeping a two-pixel gap before the temperature
+            if x >= MAIN + 2:  # and a two-pixel gap after the main icon
                 arrow = {1: ARROW_UP, -1: ARROW_DOWN}.get(w.get("trend_change"))
                 if arrow:
                     blit(px, x, 11, arrow)

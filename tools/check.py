@@ -74,7 +74,7 @@ labels = {
     1: ((0, 0, render.text_width(ds), 5), "left", 2.5),
     2: ((tx0, 0, tx0 + render.text_width(render.clock(now)), 5), "top", tx0 + 1),
     3: ((64 - render.text_width("FRI"), 0, 64, 5), "right", 2.5),
-    4: ((0, 8, 24, 32), "left", 18),
+    4: ((0, 9, 22, 31), "left", 18),
     5: ((render.GAP_X, 9, render.GAP_X + 9, 17), "top", render.GAP_X + 6),
     6: ((render.GAP_X, 20, render.GAP_X + 15, 32), "left", 26),
     7: ((47, 8, 64, 18), "right", 13),
@@ -105,7 +105,7 @@ print("layout", canvas.size)
 states = [("Pressure rising", dict(trend_reading="pressure", trend_change=1)),
           ("Pressure falling", dict(trend_reading="pressure", trend_change=-1)),
           ("Humidity steady", dict(trend_reading="humidity", trend_change=0)), ("Alert", dict(alerts=1))]
-Z, crop = 6, (render.GAP_X - 2, 7, 64, 19)  # the alert spot and the temperature
+Z, crop = 6, (render.MAIN - 2, 7, 64, 19)  # the alert spot and the temperature
 cw, ch = (crop[2] - crop[0]) * Z, (crop[3] - crop[1]) * Z
 strip = Image.new("RGB", (len(states) * (cw + 16) + 16, ch + 48), (24, 24, 30))
 draw = ImageDraw.Draw(strip)

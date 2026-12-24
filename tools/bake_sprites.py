@@ -3,14 +3,14 @@
 Run once at build time (needs Edge + playwright). The runtime renderer only
 needs Pillow and the PNGs this writes to sprites/.
 """
-import io, pathlib
+import io, os, pathlib
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC, OUT = ROOT / "source_icons", ROOT.parent / "pixoo_weather_gif" / "sprites"
 ICONS = "day night cloudy-day-3 cloudy-night-3 cloudy-day-2 cloudy-night-2 cloudy rainy-5 rainy-6 rainy-7 thunder snowy-5".split()
-FRAMES, LOOP_MS, SIZE, SCALE = 20, 4000, 24, 8
+FRAMES, LOOP_MS, SIZE, SCALE = 20, 4000, 22, 8  # SIZE must match render.MAIN
 
 # Every animation is retimed to a whole number of cycles in the loop, as close
 # to its real speed as possible, so frame 20 flows back into frame 1.
@@ -35,7 +35,7 @@ SEEK = """([i, n, loop]) => {
 def main():
     OUT.mkdir(exist_ok=True)
     with sync_playwright() as p:
-        b = p.chromium.launch(channel="msedge", headless=True)
+        b = p.chromium.launch(channel=os.environ.get("BROWSER_CHANNEL", "msedge"), headless=True)  # e.g. BROWSER_CHANNEL=chrome
         pg = b.new_page(viewport={"width": 64 * SCALE, "height": 64 * SCALE})
         for name in ICONS:
             svg = (SRC / f"{name}.svg").read_text(encoding="utf-8").split("?>", 1)[-1].replace("viewbox=", "viewBox=")

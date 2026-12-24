@@ -107,14 +107,16 @@ check("thermometer still fits beside 100% with a 3-character reading", f.getpixe
 
 
 # Humidity or pressure in the alert spot (only when switched on and there's no alert)
-def spot_is(img, text, arrow, x=render.GAP_X):
-    box = (render.GAP_X - 2, 11, 46, 16)
+def spot_is(img, text, arrow, x=None):
+    box = (render.MAIN, 11, 47, 16)
+    if x is None:  # 2-digit temperature at x=47: the spot ends two pixels before it
+        x = min(render.GAP_X, 45 - 4 - render.text_width(text))
     expected = Image.new("RGB", (64, 64), render.BLACK)
     if arrow:
         render.blit(expected.load(), x, 11, arrow)
     render.draw_text(expected.load(), x + 4, 11, text, render.COL["temp"])
     return list(img.crop(box).getdata()) == list(expected.crop(box).getdata())
-SPOT = (render.GAP_X - 2, 11, 46, 16)
+SPOT = (render.MAIN, 11, 47, 16)
 check("nothing in the spot by default", blank(frame(trend_change=1), SPOT))
 check("humidity rising", spot_is(frame(trend_reading="humidity", trend_change=1), "76%", render.ARROW_UP))
 check("humidity falling", spot_is(frame(trend_reading="humidity", trend_change=-1), "76%", render.ARROW_DOWN))
@@ -124,15 +126,16 @@ check("steady shows the reading, no arrow", spot_is(frame(trend_reading="humidit
 check("100% fits beside a 2-digit temperature", spot_is(frame(trend_reading="humidity", humidity=100, trend_change=1), "100%", render.ARROW_UP))
 P = dict(trend_reading="pressure", pressure=29.68, pressure_unit="inHg")
 check("decimal point is one pixel wide", render.text_width("29.68") == 17)
-check("inHg pressure shifts 2 px left to fit", spot_is(frame(trend_change=-1, **P), "29.68", render.ARROW_DOWN, render.GAP_X - 2))
+check("inHg pressure shifts left to fit", spot_is(frame(trend_change=-1, **P), "29.68", render.ARROW_DOWN, render.MAIN + 2))
 f = frame(trend_change=1, **P)
-check("inHg keeps a 1 px gap before the temperature", f.getpixel((46, 13)) == render.BLACK)
-check("inHg rounds to two decimals", spot_is(frame(trend_change=0, **dict(P, pressure=30.1)), "30.10", None, render.GAP_X - 2))
+check("inHg keeps a 2 px gap before the temperature", all(f.getpixel((x, y)) == render.BLACK for x in (45, 46) for y in range(11, 16)))
+check("inHg keeps a 2 px gap after the main icon", all(f.getpixel((x, y)) == render.BLACK for x in (render.MAIN, render.MAIN + 1) for y in range(11, 16)))
+check("inHg rounds to two decimals", spot_is(frame(trend_change=0, **dict(P, pressure=30.1)), "30.10", None, render.MAIN + 2))
 check("hPa shows whole numbers", spot_is(frame(trend_change=1, trend_reading="pressure", pressure=1005.4, pressure_unit="hPa"),
                                          "1005", render.ARROW_UP))
 check("no pressure, nothing shown", blank(frame(trend_reading="pressure", trend_change=1), SPOT))
-check("left out beside a 3-digit temperature", blank(frame(temperature=104, trend_change=1, **P), (render.GAP_X - 2, 11, 33, 16)))
-check("left out beside a negative 2-digit temperature", blank(frame(temperature=-12, trend_change=1, **P), (render.GAP_X - 2, 11, 33, 16)))
+check("left out beside a 3-digit temperature", blank(frame(temperature=104, trend_change=1, **P), (render.MAIN, 11, 33, 16)))
+check("left out beside a negative 2-digit temperature", blank(frame(temperature=-12, trend_change=1, **P), (render.MAIN, 11, 33, 16)))
 f = frame(trend_change=1, alerts=1, i=5, **P)
 check("alert takes the spot, even while blinking off", blank(f, SPOT))
 
