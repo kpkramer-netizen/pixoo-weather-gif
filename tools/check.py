@@ -104,7 +104,8 @@ print("layout", canvas.size)
 states = [("Pressure rising", dict(trend_reading="pressure", trend_change=1)),
           ("Pressure falling", dict(trend_reading="pressure", trend_change=-1)),
           ("Humidity steady", dict(trend_reading="humidity", trend_change=0)),
-          ("Feels like falling", dict(trend_reading="feels_like", apparent_temperature=41, trend_change=-1)), ("Alert", dict(alerts=1))]
+          ("Feels like falling", dict(trend_reading="feels_like", apparent_temperature=41, trend_change=-1)),
+          ("Thunderstorm watch", dict(alerts=1, alert_code="TS")), ("Tornado warning", dict(alerts=2, alert_code="TO"))]
 Z, crop = 6, (render.MAIN - 2, 7, 64, 19)  # the alert spot and the temperature
 cw, ch = (crop[2] - crop[0]) * Z, (crop[3] - crop[1]) * Z
 strip = Image.new("RGB", (len(states) * (cw + 16) + 16, ch + 48), (24, 24, 30))

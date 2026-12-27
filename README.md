@@ -16,9 +16,9 @@ The top half is today; the bottom half is the next four days. Settings mentioned
 | 2 | Time | When the GIF was drawn, 12-hour (`2:30P`) or 24-hour (`14:30`). It only moves on when the display fetches the GIF again. |
 | 3 | Weekday | Today's day of the week |
 | 4 | Current conditions | Animated icon with a face for the weather right now, with moon versions after sunset |
-| 5 | Alert | A red warning triangle while the alerts sensor reports one or more active alerts. Blinks once a second, or stays solid. With no alert, it's empty, or shows humidity, pressure or the feels-like temperature with its trend if that's switched on. |
+| 5 | Alert | A warning triangle while an alert is active: red for a warning, amber for a watch or advisory, with a two-letter code for the hazard when it's known (`TO` tornado, `TS` thunderstorm, `FF` flash flood, `FL` flood, `WS` winter storm, `BZ` blizzard, `IS` ice storm, `HW` high wind, `WI` wind advisory, `WC` wind chill or extreme cold, `FZ` freeze or frost, `FG` dense fog, `HU` hurricane, `TR` tropical storm). Statements, winter weather and heat alerts aren't shown. The triangle blinks once a second, or stays solid; the code stays steady. With no alert, the spot is empty, or shows humidity, pressure or the feels-like temperature with its trend if that's switched on. |
 | 6 | Today's outlook | Today's chance of rain or snow with `RAIN` or `SNOW`, when it's at or above the threshold (10% by default). Shows `FOG` on foggy days, and either nothing or an optional smiley when the chance is below the threshold. |
-| 7 | Temperature | Current temperature, in the weather entity's units |
+| 7 | Temperature | Current temperature, in the weather entity's units. Turns grey if the weather entity hasn't updated for an hour. |
 | 8 | Reading | Current humidity (drop icon), or the "feels like" temperature (thermometer icon) |
 | 9 | Today's range | Today's forecast high (orange, matching the sun) and low (blue) |
 | 10 | Day | Day of the week for each forecast column |
@@ -47,7 +47,7 @@ Switched on in the settings, the app also serves `http://<home-assistant-ip>:694
 | `BARO` | Home barometric pressure from the weather entity, with a green or red arrow when it rose or fell 0.02 inHg (0.7 hPa) over the last hour |
 | `DEW`, `SPR` | Home dew point, and the temperature/dew point spread |
 
-The METAR comes from a Home Assistant sensor whose `stations` attribute holds decoded METARs keyed by station (fields `fltCat`, `wdir`, `wspd`, `wgst`, `visib` and `rawOb`, as the aviationweather.gov API returns them). When the page is off or the station has no data, `/aviation.gif` shows the forecast screen.
+The METAR comes from a Home Assistant sensor whose `stations` attribute holds decoded METARs keyed by station (fields `fltCat`, `wdir`, `wspd`, `wgst`, `visib` and `rawOb`, as the aviationweather.gov API returns them). When the page is off or the station has no data, `/aviation.gif` shows the forecast screen. Station values turn grey when the METAR is more than 90 minutes old, and the home pressure and dew point when the weather entity hasn't updated for an hour.
 
 ## How it works
 
@@ -69,7 +69,7 @@ The settings page runs inside Home Assistant and only answers requests that come
 | Setting | Description |
 |---|---|
 | Weather entity | A `weather.*` entity. It must provide a daily forecast; the page checks before saving. |
-| Weather alerts sensor | Optional. A sensor whose state is the number of active alerts. The list shows sensors with "alert" in their name. |
+| Weather alerts sensor | Optional. A sensor whose state is the number of active alerts; with `title` (or `title_0`, `title_1`, ...) attributes, as Pirate Weather's alerts sensor has, the triangle gets its colour and code. The list shows sensors with "alert" in their name. |
 | Rain and snow threshold | Default 10%. Today's chance of rain or snow is shown at or above this. Foggy days always show `FOG`. |
 | Smiley for low chances | Off by default. Shows a smiley instead of nothing when today's chance is below the threshold. |
 | Reading under the temperature | Humidity (default), or the "feels like" temperature with a thermometer icon. Falls back to humidity if the weather entity has no apparent temperature. |
@@ -79,9 +79,9 @@ The settings page runs inside Home Assistant and only answers requests that come
 | Alert spot | Nothing (default: alerts only), humidity, barometric pressure or the feels-like temperature, shown where the alert icon goes when there's no alert. The reading is white like the temperature, with a green up arrow or red down arrow when it rose or fell over the last hour by 3 points of humidity, 0.02 inHg (0.7 hPa) of pressure or 2 °F (1 °C) of feels-like temperature; no arrow when steady. Pressure shows in the weather entity's unit (`29.68` for inHg, `1005` for hPa). The change is read from the weather entity's history, so the recorder must keep it. Left out if a 3-digit or negative 2-digit temperature leaves no room. |
 | Aviation page | Off by default. Serves the aviation screen at `/aviation.gif`, from the chosen METAR sensor and station (such as `KMFD`). |
 
-The alert spot with pressure rising and falling, humidity steady, feels-like falling, and an active alert:
+The alert spot with pressure rising and falling, humidity steady, feels-like falling, a thunderstorm watch and a tornado warning:
 
-![The alert spot: pressure rising, pressure falling, humidity steady, feels like falling, and an active alert](docs/alert_spot.png)
+![The alert spot: pressure rising, pressure falling, humidity steady, feels like falling, thunderstorm watch, tornado warning](docs/alert_spot.png)
 
 The app's **Configuration** tab has the same settings. They're used as starting values; once you save on the settings page, its values take priority.
 

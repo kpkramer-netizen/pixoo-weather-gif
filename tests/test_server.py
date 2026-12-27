@@ -196,8 +196,25 @@ MODE["past_feels"] = 39; w.fetched = 0; w.gif()
 check("feels like rising (39 -> 41.6)", w.data["trend_change"] == 1)
 w.update(dict(w.opts, trend_reading="none", aviation=True, metar_entity="sensor.metars", station="KMFD")); w.gif("aviation")
 a = w.data["aviation"]
-check("METAR decoded", a == {"station": "KMFD", "category": "MVFR", "wind": "220 18G32", "visibility": "10", "ceiling": "2300"}, str(a))
+check("METAR decoded", a == {"station": "KMFD", "category": "MVFR", "wind": "220 18G32", "visibility": "10", "ceiling": "2300", "observed": None}, str(a))
 check("pressure trend for the aviation page", w.data["pressure_change"] == -1)
+A = server.alert_summary
+check("no alerts", A({"state": "0", "attributes": {}}) == (0, None))
+check("count-only sensor: red, no code", A({"state": "2", "attributes": {}}) == (2, None))
+check("tornado warning", A({"state": "1", "attributes": {"title": "Tornado Warning"}}) == (2, "TO"))
+check("thunderstorm watch is TS, amber", A({"state": "1", "attributes": {"title": "Severe Thunderstorm Watch"}}) == (1, "TS"))
+check("thunderstorm warning is TS, red", A({"state": "1", "attributes": {"title": "Severe Thunderstorm Warning"}}) == (2, "TS"))
+check("winter weather advisory hidden", A({"state": "1", "attributes": {"title": "Winter Weather Advisory"}}) == (0, None))
+check("heat advisory hidden", A({"state": "1", "attributes": {"title": "Heat Advisory"}}) == (0, None))
+check("statements hidden", A({"state": "1", "attributes": {"title": "Special Weather Statement"}}) == (0, None))
+check("wind advisory", A({"state": "1", "attributes": {"title": "Wind Advisory"}}) == (1, "WI"))
+check("unknown warning: red, no code", A({"state": "1", "attributes": {"title": "Avalanche Warning"}}) == (2, None))
+check("most serious of several", A({"state": "3", "attributes": {"title_0": "Winter Weather Advisory",
+      "title_1": "Wind Chill Watch", "title_2": "Winter Storm Warning"}}) == (2, "WS"))
+check("warning outranks a watch of a worse hazard", A({"state": "2", "attributes": {"title_0": "Tornado Watch",
+      "title_1": "Dense Fog Advisory", "title_2": "Flood Warning"}}) == (2, "FL"))
+check("tornado over flash flood at the same level", A({"state": "2", "attributes": {"title_0": "Flash Flood Warning",
+      "title_1": "Tornado Warning"}}) == (2, "TO"))
 check("ceiling: lowest broken or overcast layer", server.ceiling("SCT016 BKN023 OVC029") == "2300")
 check("ceiling: vertical visibility", server.ceiling("1/4SM FG VV002") == "200")
 check("ceiling: none", server.ceiling("10SM FEW050 SCT250") == "NONE")

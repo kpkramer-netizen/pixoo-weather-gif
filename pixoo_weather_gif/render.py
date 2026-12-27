@@ -65,7 +65,7 @@ def put(px, x, y, color):
 # ---- Hand-drawn 12px forecast icons, in the card icons' colors ----
 PAL = {"O": (255, 165, 0), "W": (255, 255, 255), "B": (87, 160, 238), "L": (145, 192, 248), "Y": (255, 232, 150),
        "R": (255, 60, 45), "K": BLACK, "S": (255, 165, 0), "G": (40, 210, 80),
-       "M": (250, 232, 150), "F": (150, 156, 172), "I": (205, 232, 255)}  # moon (as the big moon), fog/wind grey, ice
+       "M": (250, 232, 150), "F": (150, 156, 172), "I": (205, 232, 255), "A": (255, 190, 0)}  # A: amber alert  # moon (as the big moon), fog/wind grey, ice
 CLOUD = ["....WWWW....",
          "...WBBBBWWW.",
          "..WBBBBBBBBW",
@@ -186,6 +186,8 @@ ARROW_DOWN = [r.replace("G", "R") for r in ARROW_UP[::-1]]  # trend falling (red
 # Aviation half: flight category colours as on aviation weather charts; grey labels, white values
 CAT_COL = {"VFR": (40, 200, 80), "MVFR": (70, 140, 255), "IFR": (255, 60, 45), "LIFR": (230, 70, 230)}
 LABEL, VALUE = (120, 130, 150), (235, 235, 235)
+STALE = (100, 104, 118)  # values that have stopped updating are drawn in this grey
+WEATHER_STALE_S, METAR_STALE_S = 3600, 5400  # weather entity silent 1 h, METAR older than 90 min
 GAP_X = 27  # left edge of the alert icon and precipitation text, between the main icon and the readings
 MIN_CHANCE = 10
 
@@ -224,6 +226,10 @@ def outlook(day, threshold=MIN_CHANCE):
         return None, None
     return f"{chance}%", "SNOW" if condition in ("snowy", "snowy-rainy") else "RAIN"
 
+def is_stale(stamp, now, limit):
+    """True when stamp (Unix time) is more than limit seconds before now; unknown times are not stale."""
+    return stamp is not None and now.timestamp() - stamp > limit
+
 def render_frame(w, now, i, bottom="forecast"):
     img = Image.new("RGB", (64, 64), BLACK)
     px = img.load()
@@ -247,13 +253,19 @@ def render_frame(w, now, i, bottom="forecast"):
     temp = str(round(w["temperature"]))
     tw = text_width(temp, 2)
     tx = 61 - tw  # leaves a one-pixel gap before the degree mark
-    draw_text(px, tx, 8, temp, COL["temp"], 2)
+    weather_old = is_stale(w.get("updated"), now, WEATHER_STALE_S)
+    temp_col = STALE if weather_old else COL["temp"]
+    draw_text(px, tx, 8, temp, temp_col, 2)
     for dx, dy in ((0, 0), (1, 0), (0, 1), (1, 1)):  # degree mark
-        put(px, 62 + dx, 8 + dy, COL["temp"])
+        put(px, 62 + dx, 8 + dy, temp_col)
 
     if w.get("alerts"):
+        colour = "R" if w["alerts"] >= 2 else "A"  # warning red, watch or advisory amber
         if w.get("alert_style") == "solid" or (i // 5) % 2 == 0:  # blink: 1s on, 1s off
-            blit(px, GAP_X, 9, ALERT_ICON)
+            blit(px, GAP_X, 9, ALERT_ICON, {"R": colour})
+        code = w.get("alert_code")
+        if code and GAP_X + 10 + text_width(code) <= tx - 2:  # the code stays steady while the triangle blinks
+            draw_text(px, GAP_X + 10, 12, code, PAL[colour])
     else:
         # No alert: humidity or pressure, with an arrow when it rose or fell over the last hour
         text = trend_text(w)
@@ -297,7 +309,7 @@ def render_frame(w, now, i, bottom="forecast"):
         px[x, 32] = COL["rule"]
 
     if bottom == "aviation" and w.get("aviation"):
-        draw_aviation(px, w)
+        draw_aviation(px, w, now)
         return img
 
     # Next four days, 16px columns: label, icon + rain bar, high, low
@@ -322,20 +334,24 @@ def pressure_text(value, unit):
         return f"{value:.1f}"
     return str(round(value))  # hPa, mbar, mmHg
 
-def draw_aviation(px, w):
+def draw_aviation(px, w, now):
     """Bottom half: the METAR station's flight category, wind, visibility and ceiling, then home pressure and dew point."""
     a = w["aviation"]
-    draw_text(px, 0, 35, a["station"], VALUE)
+    metar_old = is_stale(a.get("observed"), now, METAR_STALE_S)
+    home_old = is_stale(w.get("updated"), now, WEATHER_STALE_S)
+    val = STALE if metar_old else VALUE
+    home = STALE if home_old else VALUE
+    draw_text(px, 0, 35, a["station"], val)
     cat = a.get("category") or ""
-    draw_text(px, 63 - text_width(cat), 35, cat, CAT_COL.get(cat, VALUE))
+    draw_text(px, 63 - text_width(cat), 35, cat, STALE if metar_old else CAT_COL.get(cat, VALUE))
     baro = pressure_text(w["pressure"], w.get("pressure_unit")) if w.get("pressure") is not None else "--"
     dew = w.get("dew_point")
-    rows = [[("WND ", LABEL), (a.get("wind") or "--", VALUE)],
-            [("VIS ", LABEL), (a.get("visibility") or "--", VALUE), (" CIG ", LABEL), (a.get("ceiling") or "--", VALUE)],
-            [("BARO ", LABEL), (baro, VALUE)],
-            [("DEW ", LABEL), (str(round(dew)) if dew is not None else "--", VALUE)]]
+    rows = [[("WND ", LABEL), (a.get("wind") or "--", val)],
+            [("VIS ", LABEL), (a.get("visibility") or "--", val), (" CIG ", LABEL), (a.get("ceiling") or "--", val)],
+            [("BARO ", LABEL), (baro, home)],
+            [("DEW ", LABEL), (str(round(dew)) if dew is not None else "--", home)]]
     if dew is not None and w.get("temperature") is not None:
-        rows[3] += [("  SPR ", LABEL), (str(round(w["temperature"] - dew)), VALUE)]
+        rows[3] += [("  SPR ", LABEL), (str(round(w["temperature"] - dew)), home)]
     for n, parts in enumerate(rows):
         x, y = 0, 41 + n * 6
         for text, col in parts:

@@ -166,5 +166,46 @@ check("no aviation data: forecast instead", list(img.getdata()) == list(fc2.getd
 img, _ = avi(dew_point=None, pressure=None, pressure_change=0)
 check("missing pressure and dew point show dashes", render.VALUE in img.crop((20, 53, 40, 64)).getdata())
 
+# Alert colour and code
+f = frame(alerts=2, alert_code="TO")
+check("warning triangle is red", f.getpixel((render.GAP_X + 4, 16)) == render.PAL["R"])
+check("warning code drawn in red", render.PAL["R"] in f.crop((render.GAP_X + 10, 12, render.GAP_X + 17, 17)).getdata())
+f = frame(alerts=1, alert_code="TS")
+check("watch/advisory triangle is amber", f.getpixel((render.GAP_X + 4, 16)) == render.PAL["A"])
+f = frame(alerts=1, alert_code="TS", i=5)
+check("code stays while the triangle blinks off", blank(f, ALERT_BOX) and not blank(f, (render.GAP_X + 10, 12, render.GAP_X + 17, 17)))
+check("code left out beside a 3-digit temperature",
+      render.PAL["R"] not in frame(alerts=2, alert_code="TO", temperature=104, i=5).crop((render.GAP_X + 10, 12, 45, 17)).getdata())
+check("code clear of a 2-digit temperature", all(frame(alerts=2, alert_code="WS").getpixel((x, 13)) == render.BLACK for x in (45, 46)))
+
+# Stale data greys out
+from datetime import timezone
+now = datetime(2026, 12, 26, 21, 0, tzinfo=timezone.utc)
+def tframe(**kw):
+    today = {"date": "2026-12-26", "condition": "cloudy", "temperature": 40, "templow": 30, "precipitation_probability": 0}
+    w = {"condition": "cloudy", "temperature": 38, "humidity": 66, "alerts": 0,
+         "forecast": [today] + [dict(today, date=f"2026-12-{d}") for d in range(27, 31)], **kw}
+    return render.render_frame(w, now, 0, kw.pop("bottom", "forecast") if "bottom" in kw else "forecast")
+fresh = tframe(updated=now.timestamp() - 600)
+old = tframe(updated=now.timestamp() - 7200)
+check("fresh temperature is white", render.COL["temp"] in fresh.crop((40, 8, 62, 18)).getdata())
+check("stale temperature is grey", render.STALE in old.crop((40, 8, 62, 18)).getdata()
+      and render.COL["temp"] not in old.crop((40, 8, 62, 18)).getdata())
+check("unknown update time is not stale", render.COL["temp"] in tframe().crop((40, 8, 62, 18)).getdata())
+avi = {"station": "KMFD", "category": "MVFR", "wind": "220 18G32", "visibility": "10", "ceiling": "2300"}
+def aframe(obs, upd):
+    today = {"date": "2026-12-26", "condition": "cloudy", "temperature": 40, "templow": 30, "precipitation_probability": 0}
+    w = {"condition": "cloudy", "temperature": 38, "humidity": 66, "alerts": 0, "pressure": 29.7, "pressure_unit": "inHg",
+         "dew_point": 28, "updated": upd, "aviation": dict(avi, observed=obs),
+         "forecast": [today] + [dict(today, date=f"2026-12-{d}") for d in range(27, 31)]}
+    return render.render_frame(w, now, 0, "aviation")
+t = now.timestamp()
+a = aframe(t - 1800, t - 60)
+check("fresh METAR in colour", render.CAT_COL["MVFR"] in a.crop((44, 35, 64, 40)).getdata())
+a = aframe(t - 6000, t - 60)
+check("old METAR: category and station rows grey", render.CAT_COL["MVFR"] not in a.crop((44, 35, 64, 40)).getdata()
+      and render.STALE in a.crop((16, 41, 64, 52)).getdata() and render.VALUE not in a.crop((16, 41, 64, 52)).getdata())
+check("old METAR: home pressure still white", render.VALUE in a.crop((20, 53, 44, 58)).getdata())
+
 print("ALL PASS" if ok else "FAILURES")
 sys.exit(0 if ok else 1)

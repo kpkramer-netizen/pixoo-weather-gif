@@ -82,6 +82,47 @@ def trend_change(entity, attribute, now_value, step):
     return 1 if delta >= step - 1e-9 else -1 if delta <= -step + 1e-9 else 0
 
 
+# Weather alerts: the two-letter code shown beside the triangle, from the alert's title (most serious first).
+# The colour tells a watch (amber) from a warning (red), so one code covers both.
+ALERT_CODES = [("tornado", "TO"), ("thunderstorm", "TS"), ("flash flood", "FF"), ("hurricane", "HU"),
+               ("tropical storm", "TR"), ("blizzard", "BZ"), ("ice storm", "IS"), ("winter storm", "WS"),
+               ("high wind", "HW"), ("wind advisory", "WI"), ("extreme cold", "WC"), ("cold weather", "WC"),
+               ("wind chill", "WC"), ("freeze", "FZ"), ("frost", "FZ"), ("dense fog", "FG"), ("flood", "FL")]
+ALERT_SKIP = ("winter weather", "heat")  # long-running seasonal alerts the screen already shows in the temperature
+
+
+def classify_alert(title):
+    """(level, code, rank) for one alert title: level 2 warning (red), 1 watch or advisory (amber), 0 not shown;
+    rank orders alerts of the same level, most serious first."""
+    t = (title or "").lower()
+    if any(k in t for k in ALERT_SKIP):
+        return 0, None, 99
+    level = 2 if ("warning" in t or "emergency" in t) else 1 if ("watch" in t or "advisory" in t) else 0
+    if not level:
+        return 0, None, 99  # statements, outlooks and the like
+    for rank, (key, code) in enumerate(ALERT_CODES):
+        if key in t:
+            return level, code, rank
+    return level, None, len(ALERT_CODES)
+
+
+def alert_summary(state):
+    """The most serious alert as (level, code), from an alerts sensor's attributes (title, or title_0, title_1, ...).
+    A sensor with a count but no titles shows a plain red triangle."""
+    attrs = state.get("attributes", {})
+    titles = [v for k, v in attrs.items() if k == "title" or (k.startswith("title_") and k[6:].isdigit())]
+    if not titles:
+        try:
+            return (2, None) if int(float(state["state"])) > 0 else (0, None)
+        except (ValueError, TypeError):
+            return 0, None
+    found = [f for f in map(classify_alert, titles) if f[0]]
+    if not found:
+        return 0, None
+    level, code, _ = min(found, key=lambda f: (-f[0], f[2]))
+    return level, code
+
+
 def ceiling(raw):
     """Lowest broken, overcast or obscured layer in a raw METAR, in feet; 'NONE' when there is none."""
     for token in (raw or "").split():
@@ -109,7 +150,14 @@ def aviation(opts):
     except ValueError:
         pass
     return {"station": opts["station"].upper(), "category": m.get("fltCat") or "", "wind": wind,
-            "visibility": vis or "--", "ceiling": ceiling(m.get("rawOb"))}
+            "visibility": vis or "--", "ceiling": ceiling(m.get("rawOb")), "observed": m.get("obsTime")}
+
+
+def updated(state):
+    """When the weather entity last reported, as a Unix time (None if Home Assistant didn't say)."""
+    times = [state.get(k) for k in ("last_reported", "last_updated")]
+    stamps = [datetime.fromisoformat(t).timestamp() for t in times if t]
+    return max(stamps) if stamps else None
 
 
 def fetch_weather(opts, tz):
@@ -136,11 +184,11 @@ def fetch_weather(opts, tz):
     if not forecast:
         raise ValueError("no forecast for today onward")
 
-    alerts = 0
+    alerts, alert_code = 0, None
     if opts.get("alerts_entity"):
         try:
-            alerts = int(float(ha(f"states/{opts['alerts_entity']}")["state"]))
-        except (ValueError, OSError) as err:
+            alerts, alert_code = alert_summary(ha(f"states/{opts['alerts_entity']}"))
+        except (ValueError, OSError, KeyError) as err:
             log.warning("alerts unavailable: %s", err)
     is_night = False
     try:
@@ -174,7 +222,8 @@ def fetch_weather(opts, tz):
             "humidity": attrs.get("humidity") or 0, "apparent_temperature": attrs.get("apparent_temperature"),
             "pressure": attrs.get("pressure"), "pressure_unit": attrs.get("pressure_unit"),
             "is_night": is_night, "alerts": alerts, "forecast": forecast, "trend_change": change,
-            "dew_point": attrs.get("dew_point"), "aviation": avi, "pressure_change": pressure_change}
+            "dew_point": attrs.get("dew_point"), "aviation": avi, "pressure_change": pressure_change,
+            "alert_code": alert_code, "updated": updated(state)}
 
 
 class Weather:
@@ -306,7 +355,7 @@ code {{ font-size: 13px; }}
 <select id="alerts_entity" name="alerts_entity">
 {alert_options}
 </select>
-<div class="hint">A sensor whose state is the number of active alerts. Any number above 0 shows the alert icon.</div>
+<div class="hint">A sensor whose state is the number of active alerts. With alert titles (as Pirate Weather's has), warnings show red and watches or advisories amber, with a two-letter hazard code; statements, winter weather and heat alerts are left out.</div>
 <h2>Display</h2>
 <label for="precip_threshold">Rain and snow threshold (%)</label>
 <input type="number" id="precip_threshold" name="precip_threshold" min="1" max="100" step="1" value="{precip_threshold}" required>
