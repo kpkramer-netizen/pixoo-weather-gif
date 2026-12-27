@@ -42,7 +42,7 @@ Switched on in the settings, the app also serves `http://<home-assistant-ip>:694
 | Row | What it shows |
 |---|---|
 | Station and category | The station, and its flight category in the chart colours: VFR green, MVFR blue, IFR red, LIFR magenta |
-| `WND` | Wind direction and speed in knots, with gusts (`220 18G32`), `VRB` or `CALM` |
+| `WND` | The wind as the METAR writes it, direction, knots and gusts (`22018G32KT`), as a compass point in miles per hour (`SW 21G37MPH`), or both, swapping every 2 seconds (the Wind setting). `VRB` for a variable wind, `CALM` for none |
 | `VIS`, `CIG` | Visibility in statute miles, and the ceiling: the lowest broken, overcast or obscured layer in feet, or `NONE` |
 | `BARO` | Home barometric pressure from the weather entity, with a green or red arrow when it rose or fell 0.02 inHg (0.7 hPa) over the last hour |
 | `DEW`, `SPR` | Home dew point, and the temperature/dew point spread |
@@ -78,6 +78,7 @@ The settings page runs inside Home Assistant and only answers requests that come
 | Alert icon | Blinking (default) or solid. |
 | Alert spot | Nothing (default: alerts only), humidity, barometric pressure or the feels-like temperature, shown where the alert icon goes when there's no alert. The reading is white like the temperature, with a green up arrow or red down arrow when it rose or fell over the last hour by 3 points of humidity, 0.02 inHg (0.7 hPa) of pressure or 2 °F (1 °C) of feels-like temperature; no arrow when steady. Pressure shows in the weather entity's unit (`29.68` for inHg, `1005` for hPa). The change is read from the weather entity's history, so the recorder must keep it. Left out if a 3-digit or negative 2-digit temperature leaves no room. |
 | Aviation page | Off by default. Serves the aviation screen at `/aviation.gif`, from the chosen METAR sensor and station (such as `KMFD`). |
+| Wind | How the aviation page shows the wind: both (default), swapping every 2 seconds; knots only, as the METAR writes it (`22018G32KT`); or MPH only, with a compass point (`SW 21G37MPH`). |
 
 The alert spot with pressure rising and falling, humidity steady, feels-like falling, a thunderstorm watch and a tornado warning:
 

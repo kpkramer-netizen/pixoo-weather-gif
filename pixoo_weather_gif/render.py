@@ -309,7 +309,7 @@ def render_frame(w, now, i, bottom="forecast"):
         px[x, 32] = COL["rule"]
 
     if bottom == "aviation" and w.get("aviation"):
-        draw_aviation(px, w, now)
+        draw_aviation(px, w, now, i)
         return img
 
     # Next four days, 16px columns: label, icon + rain bar, high, low
@@ -334,9 +334,16 @@ def pressure_text(value, unit):
         return f"{value:.1f}"
     return str(round(value))  # hPa, mbar, mmHg
 
-def draw_aviation(px, w, now):
-    """Bottom half: the METAR station's flight category, wind, visibility and ceiling, then home pressure and dew point."""
+def draw_aviation(px, w, now, i=0):
+    """Bottom half: the METAR station's flight category, wind, visibility and ceiling, then home pressure and dew point.
+    The wind shows the METAR form (KT), the compass point with MPH, or both, swapping every half loop."""
     a = w["aviation"]
+    units = w.get("wind_units", "both")
+    mph = units == "mph" or (units == "both" and i >= FRAMES // 2)
+    wind = (a.get("wind_mph") if mph else None) or a.get("wind") or "--"
+    for unit in ("MPH", "KT"):  # a storm-force wind can run past the edge: drop the unit, never the number
+        if text_width("WND " + wind) > 64 and wind.endswith(unit):
+            wind = wind[:-len(unit)]
     metar_old = is_stale(a.get("observed"), now, METAR_STALE_S)
     home_old = is_stale(w.get("updated"), now, WEATHER_STALE_S)
     val = STALE if metar_old else VALUE
@@ -346,7 +353,7 @@ def draw_aviation(px, w, now):
     draw_text(px, 63 - text_width(cat), 35, cat, STALE if metar_old else CAT_COL.get(cat, VALUE))
     baro = pressure_text(w["pressure"], w.get("pressure_unit")) if w.get("pressure") is not None else "--"
     dew = w.get("dew_point")
-    rows = [[("WND ", LABEL), (a.get("wind") or "--", val)],
+    rows = [[("WND ", LABEL), (wind, val)],
             [("VIS ", LABEL), (a.get("visibility") or "--", val), (" CIG ", LABEL), (a.get("ceiling") or "--", val)],
             [("BARO ", LABEL), (baro, home)],
             [("DEW ", LABEL), (str(round(dew)) if dew is not None else "--", home)]]

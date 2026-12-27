@@ -118,21 +118,23 @@ try:
         check(f"rejects threshold {bad!r}", status == 400 and saved() is None and "1 to 100" in body)
     status, _, _ = post({"forecast_entity": "weather.test", "clock_format": "13h"})
     check("rejects an unknown choice", status == 400 and saved() is None)
+    status, _, _ = post({"forecast_entity": "weather.test", "wind_units": "knots"})
+    check("rejects an unknown wind setting", status == 400 and saved() is None)
     status, loc, _ = post({"forecast_entity": "weather.other", "alerts_entity": "", "show_smiley": "on",
                            "precip_threshold": "25", "reading": "feels_like", "clock_format": "24h",
-                           "date_format": "day_month", "alert_style": "solid", "trend_reading": "pressure"})
+                           "date_format": "day_month", "alert_style": "solid", "trend_reading": "pressure", "wind_units": "mph"})
     check("saves and redirects relative to ingress", status == 303 and loc == "./?saved=1")
     check("settings written", saved() == {"forecast_entity": "weather.other", "alerts_entity": "", "show_smiley": True,
                                           "precip_threshold": 25, "reading": "feels_like", "clock_format": "24h",
                                           "date_format": "day_month", "alert_style": "solid",
-                                          "trend_reading": "pressure", "aviation": False, "metar_entity": "", "station": ""},
+                                          "trend_reading": "pressure", "aviation": False, "metar_entity": "", "station": "", "wind_units": "mph"},
           str(saved()))
     page = get("/?saved=1", 18099)[2].decode()
     check("page reflects saved settings", "Saved." in page and 'value="weather.other" selected' in page
           and 'name="show_smiley" value="on" checked' in page and 'value="25"' in page
           and 'value="24h" selected' in page and 'value="day_month" selected' in page
           and 'value="solid" selected' in page and 'value="feels_like" selected' in page
-          and 'value="pressure" selected' in page)
+          and 'value="pressure" selected' in page and 'value="mph" selected' in page)
     check("GIF still served after a change", get()[0] == 200)
     check("aviation GIF served while the page is off", get("/aviation.gif")[1] == "image/gif")
     status, _, body = post({"forecast_entity": "weather.test", "aviation": "on", "metar_entity": "sensor.metars", "station": "KXYZ"})
@@ -196,7 +198,7 @@ MODE["past_feels"] = 39; w.fetched = 0; w.gif()
 check("feels like rising (39 -> 41.6)", w.data["trend_change"] == 1)
 w.update(dict(w.opts, trend_reading="none", aviation=True, metar_entity="sensor.metars", station="KMFD")); w.gif("aviation")
 a = w.data["aviation"]
-check("METAR decoded", a == {"station": "KMFD", "category": "MVFR", "wind": "220 18G32", "visibility": "10", "ceiling": "2300", "observed": None}, str(a))
+check("METAR decoded", a == {"station": "KMFD", "category": "MVFR", "wind": "22018G32KT", "wind_mph": "SW 21G37MPH", "visibility": "10", "ceiling": "2300", "observed": None}, str(a))
 check("pressure trend for the aviation page", w.data["pressure_change"] == -1)
 A = server.alert_summary
 check("no alerts", A({"state": "0", "attributes": {}}) == (0, None))
@@ -220,10 +222,14 @@ check("ceiling: vertical visibility", server.ceiling("1/4SM FG VV002") == "200")
 check("ceiling: none", server.ceiling("10SM FEW050 SCT250") == "NONE")
 METARS["KMFD"].update(wspd=0, wgst=None, visib=0.5)
 w.fetched = 0; w.gif("aviation")
+W = server.wind_text
+check("wind both ways", W(270, 12, 20) == ("27012G20KT", "W 14G23MPH") and W(5, 7, None) == ("00507KT", "N 8MPH"))
+check("compass points at the boundaries", [W(d, 10, None)[1].split()[0] for d in (348.75, 11.24, 11.25, 180, 359)] == ["N", "N", "NNE", "S", "N"])
+check("calm both ways", W(0, 0, None) == ("CALM", "CALM"))
 check("calm wind and fractional visibility", w.data["aviation"]["wind"] == "CALM" and w.data["aviation"]["visibility"] == "0.5")
 METARS["KMFD"].update(wdir="VRB", wspd=4)
 w.fetched = 0; w.gif("aviation")
-check("variable wind", w.data["aviation"]["wind"] == "VRB 4")
+check("variable wind", w.data["aviation"]["wind"] == "VRB04KT" and w.data["aviation"]["wind_mph"] == "VRB 5MPH")
 w.update(dict(w.opts, station="KXYZ")); w.gif("aviation")
 check("missing station: no aviation data, GIF still served", w.data["aviation"] is None and w.gif("aviation") is not None)
 

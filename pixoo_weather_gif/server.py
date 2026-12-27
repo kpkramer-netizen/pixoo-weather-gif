@@ -20,7 +20,7 @@ INGRESS_ALLOW = set(os.environ.get("INGRESS_ALLOW", "172.30.32.2").split(","))
 REFRESH_S = 30  # the Pixoo asks about once a minute; weather never needs fetching more often
 DEFAULTS = {"forecast_entity": "", "alerts_entity": "", "show_smiley": False, "precip_threshold": 10,
             "reading": "humidity", "clock_format": "12h", "date_format": "month_day", "alert_style": "blink",
-            "trend_reading": "none", "aviation": False, "metar_entity": "", "station": ""}
+            "trend_reading": "none", "aviation": False, "metar_entity": "", "station": "", "wind_units": "both"}
 CHOICES = {  # setting: [(value, label)]; the first is the default
     "reading": [("humidity", "Humidity"), ("feels_like", "Feels like temperature")],
     "clock_format": [("12h", "12-hour (7:22P)"), ("24h", "24-hour (19:22)")],
@@ -28,9 +28,11 @@ CHOICES = {  # setting: [(value, label)]; the first is the default
     "alert_style": [("blink", "Blinking"), ("solid", "Solid")],
     "trend_reading": [("none", "Nothing"), ("humidity", "Humidity"), ("pressure", "Barometric pressure"),
                       ("feels_like", "Feels like temperature")],
+    "wind_units": [("both", "Both, swapping every 2 seconds"), ("kt", "Knots, as the METAR writes it (22018G32KT)"),
+                   ("mph", "Compass point and MPH (SW 21G37MPH)")],
 }
 DISPLAY = ("show_smiley", "precip_threshold", "reading", "clock_format", "date_format", "alert_style",
-           "trend_reading")
+           "trend_reading", "wind_units")
 TREND_WINDOW_MIN = 60  # the trend compares the reading with its value this many minutes ago
 # The change that counts as rising or falling, by reading and unit
 TREND_STEP = {"humidity": 3, "inhg": 0.02, "hpa": 0.7, "mbar": 0.7, "mmhg": 0.5, "kpa": 0.07, "°f": 2, "°c": 1}
@@ -133,6 +135,24 @@ def ceiling(raw):
     return "NONE"
 
 
+COMPASS = "N NNE NE ENE E ESE SE SSE S SSW SW WSW W WNW NW NNW".split()
+KT_TO_MPH = 1.15078
+
+
+def wind_text(wdir, wspd, wgst):
+    """The wind two ways: as the METAR writes it (27012G20KT), and for everyone else (W 14G23MPH)."""
+    if not wspd:
+        return "CALM", "CALM"
+    spd, gst = int(round(wspd)), int(round(wgst)) if wgst else None
+    if isinstance(wdir, (int, float)):
+        metar, point = f"{int(wdir):03d}", COMPASS[int((wdir % 360 + 11.25) // 22.5) % 16]
+    else:
+        metar = point = "VRB"
+    metar += f"{spd:02d}" + (f"G{gst:02d}" if gst else "") + "KT"
+    mph = lambda kt: round(kt * KT_TO_MPH)
+    return metar, f"{point} {mph(spd)}" + (f"G{mph(gst)}" if gst else "") + "MPH"
+
+
 def aviation(opts):
     """The chosen station's METAR from the METAR sensor's 'stations' attribute, as display strings."""
     stations = ha(f"states/{opts['metar_entity']}")["attributes"].get("stations") or {}
@@ -140,16 +160,13 @@ def aviation(opts):
     if not m:
         raise ValueError(f"{opts['station']} not in {opts['metar_entity']}")
     wdir, wspd, wgst = m.get("wdir"), m.get("wspd") or 0, m.get("wgst")
-    if not wspd:
-        wind = "CALM"
-    else:
-        wind = ("VRB" if not isinstance(wdir, (int, float)) else f"{int(wdir):03d}") + f" {wspd}" + (f"G{wgst}" if wgst else "")
+    wind, wind_mph = wind_text(wdir, wspd, wgst)
     vis = str(m.get("visib", "")).rstrip("+")
     try:
         vis = f"{float(vis):g}"
     except ValueError:
         pass
-    return {"station": opts["station"].upper(), "category": m.get("fltCat") or "", "wind": wind,
+    return {"station": opts["station"].upper(), "category": m.get("fltCat") or "", "wind": wind, "wind_mph": wind_mph,
             "visibility": vis or "--", "ceiling": ceiling(m.get("rawOb")), "observed": m.get("obsTime")}
 
 
@@ -395,6 +412,10 @@ code {{ font-size: 13px; }}
 <div class="hint">A sensor with a <code>stations</code> attribute holding decoded METARs by station.</div>
 <label for="station">Station</label>
 <input type="text" id="station" name="station" value="{station}" maxlength="4" style="width:90px;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);text-transform:uppercase">
+<label for="wind_units">Wind</label>
+<select id="wind_units" name="wind_units">
+{wind_units_options}
+</select>
 <button type="submit">Save</button>
 </form>
 <div class="card preview">

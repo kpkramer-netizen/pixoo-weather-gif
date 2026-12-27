@@ -137,8 +137,9 @@ print("icons", sheet.size)
 
 # The aviation screen for each flight category
 a = dict(w, condition="partlycloudy", temperature=38, pressure=29.72, pressure_unit="inHg", dew_point=28)
-cases = [("VFR", "250 9", "10", "6000", 1, 24), ("MVFR", "220 18G32", "10", "2300", -1, 28),
-         ("IFR", "CALM", "2", "800", -1, 35), ("LIFR", "040 6", "0.5", "200", 0, 36)]
+# The MVFR wind is shown both ways: the screen swaps between them every 2 seconds.
+cases = [("VFR", "25009KT", "10", "6000", 1, 24), ("MVFR", "22018G32KT", "10", "2300", -1, 28),
+         ("MVFR", "SW 21G37MPH", "10", "2300", -1, 28), ("IFR", "CALM", "2", "800", -1, 35), ("LIFR", "04006KT", "0.5", "200", 0, 36)]
 Z = 5
 sheet = Image.new("RGB", (len(cases) * (64 * Z + 16) + 16, 64 * Z + 32), (24, 24, 30))
 for n, (cat, wind, vis, cig, change, dew) in enumerate(cases):

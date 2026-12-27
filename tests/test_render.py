@@ -144,7 +144,7 @@ f = frame(trend_change=1, alerts=1, i=5, **P)
 check("alert takes the spot, even while blinking off", blank(f, SPOT))
 
 # Aviation half
-AV = dict(aviation={"station": "KMFD", "category": "MVFR", "wind": "220 18G32", "visibility": "10", "ceiling": "2300"},
+AV = dict(aviation={"station": "KMFD", "category": "MVFR", "wind": "22018G32KT", "wind_mph": "SW 21G37MPH", "visibility": "10", "ceiling": "2300"},
           pressure=29.72, pressure_unit="inHg", dew_point=28, pressure_change=-1)
 def avi(**kw):
     today = {"date": "2026-11-06", "condition": "rainy", "temperature": 49, "templow": 37, "precipitation_probability": 37}
@@ -156,6 +156,17 @@ check("top half identical on both screens", list(a.crop((0, 0, 64, 33)).getdata(
 check("bottom halves differ", list(a.crop((0, 33, 64, 64)).getdata()) != list(fc.crop((0, 33, 64, 64)).getdata()))
 check("MVFR drawn in blue", render.CAT_COL["MVFR"] in a.crop((44, 35, 64, 40)).getdata())
 check("pressure falling arrow on the BARO row", render.PAL["R"] in a.crop((40, 53, 64, 58)).getdata())
+def wind_row(img): return list(img.crop((16, 41, 64, 46)).getdata())
+def avf(i, **kw):
+    t = {"date": "2026-11-06", "condition": "rainy", "temperature": 49, "templow": 37, "precipitation_probability": 37}
+    w = {"condition": "cloudy", "temperature": 38, "humidity": 66, "alerts": 0, "forecast": [t] * 5, **AV, **kw}
+    return render.render_frame(w, NOW, i, "aviation")
+check("wind swaps from KT to MPH halfway through the loop", wind_row(avf(0)) == wind_row(avf(9)) != wind_row(avf(10)) == wind_row(avf(19)))
+check("no MPH form, KT the whole loop", wind_row(avf(0, aviation=dict(AV["aviation"], wind_mph=None))) == wind_row(avf(15, aviation=dict(AV["aviation"], wind_mph=None))))
+big = avf(10, aviation=dict(AV["aviation"], wind_mph="NNE 115G140MPH"))
+check("knots only, the whole loop", wind_row(avf(0, wind_units="kt")) == wind_row(avf(15, wind_units="kt")) == wind_row(avf(0)))
+check("MPH only, the whole loop", wind_row(avf(0, wind_units="mph")) == wind_row(avf(15, wind_units="mph")) == wind_row(avf(15)))
+check("storm wind drops the unit and stays on screen", render.text_width("WND NNE 115G140") <= 64 and wind_row(big) != wind_row(avf(10)))
 for cat in ("VFR", "IFR", "LIFR"):
     img, _ = avi(aviation=dict(AV["aviation"], category=cat))
     check(f"{cat} colour", render.CAT_COL[cat] in img.crop((44, 35, 64, 40)).getdata())
@@ -192,7 +203,7 @@ check("fresh temperature is white", render.COL["temp"] in fresh.crop((40, 8, 62,
 check("stale temperature is grey", render.STALE in old.crop((40, 8, 62, 18)).getdata()
       and render.COL["temp"] not in old.crop((40, 8, 62, 18)).getdata())
 check("unknown update time is not stale", render.COL["temp"] in tframe().crop((40, 8, 62, 18)).getdata())
-avi = {"station": "KMFD", "category": "MVFR", "wind": "220 18G32", "visibility": "10", "ceiling": "2300"}
+avi = {"station": "KMFD", "category": "MVFR", "wind": "22018G32KT", "wind_mph": "SW 21G37MPH", "visibility": "10", "ceiling": "2300"}
 def aframe(obs, upd):
     today = {"date": "2026-12-26", "condition": "cloudy", "temperature": 40, "templow": 30, "precipitation_probability": 0}
     w = {"condition": "cloudy", "temperature": 38, "humidity": 66, "alerts": 0, "pressure": 29.7, "pressure_unit": "inHg",

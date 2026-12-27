@@ -35,5 +35,8 @@ configuration:
   station:
     name: Station
     description: Starting value only. ICAO identifier, such as KMFD.
+  wind_units:
+    name: Aviation wind
+    description: Starting value only. both swaps every 2 seconds between the METAR form in knots (22018G32KT) and a compass point in MPH (SW 21G37MPH); kt or mph shows one. A value saved on the settings page takes priority.
 network:
   6943/tcp: Web server for the weather GIF
