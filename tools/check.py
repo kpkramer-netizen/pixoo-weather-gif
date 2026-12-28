@@ -149,3 +149,19 @@ for n, (cat, wind, vis, cig, change, dew) in enumerate(cases):
     sheet.paste(f.resize((64 * Z, 64 * Z), Image.NEAREST), (16 + n * (64 * Z + 16), 16))
 sheet.save(ROOT / "docs" / "aviation.png")
 print("aviation", sheet.size)
+
+# DOCS.md: the README's user-facing sections, for the app's Documentation tab in Home Assistant.
+# Only the app folder is installed, so the pictures are linked from GitHub.
+RAW = "https://raw.githubusercontent.com/kpkramer-netizen/pixoo-weather-gif/main/"
+KEEP = ("Reading the screen", "Aviation screen", "Settings", "Show it on the Pixoo")
+readme = (ROOT / "README.md").read_text(encoding="utf-8")
+head, *sections = readme.split("\n## ")
+# Without the logo and the title: Home Assistant shows the app's own icon and name
+intro = head.split("</p>", 1)[-1].strip().split("\n", 1)[1].splitlines()
+kept = ["## " + s.rstrip() + "\n" for s in sections if s.split("\n", 1)[0].strip() in KEEP]
+assert len(kept) == len(KEEP), "a README section named in KEEP is missing"
+docs = "\n".join(intro).strip() + "\n\n" + "\n".join(kept)
+docs = docs.replace("](docs/", "](" + RAW + "docs/")
+docs += "\nThe full README, with install and development notes, is at https://github.com/kpkramer-netizen/pixoo-weather-gif.\n"
+(ROOT / "pixoo_weather_gif" / "DOCS.md").write_text(docs, encoding="utf-8")
+print("DOCS.md", len(docs.splitlines()), "lines")

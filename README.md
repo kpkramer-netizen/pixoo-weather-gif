@@ -1,3 +1,10 @@
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
+  <img src="docs/logo-light.png" alt="Aardvark logo" width="120">
+</picture>
+</p>
+
 # Pixoo Weather GIF
 
 A Home Assistant app that serves a live, animated 64×64 weather screen for the Divoom Pixoo 64, with an optional aviation screen for a nearby airport.
@@ -131,10 +138,12 @@ python tests/test_render.py
 python tools/check.py
 ```
 
-`tests/test_server.py` runs the server against a mock Home Assistant API. `tests/test_render.py` checks the area beside the main icon and the display settings. `tools/check.py` validates the GIF and rebuilds the images in `docs/`, including the labeled layout diagram, the icon sheet and the aviation screen.
+`tests/test_server.py` runs the server against a mock Home Assistant API. `tests/test_render.py` checks the area beside the main icon and the display settings. `tools/check.py` validates the GIF and rebuilds the images in `docs/`, including the labeled layout diagram, the icon sheet and the aviation screen, and writes the app's Documentation tab (`pixoo_weather_gif/DOCS.md`) from this README. Edit the README, not DOCS.md.
 
 ## License
 
 The code and the weather icons are under the [MIT License](LICENSE).
+
+The aardvark logo (`pixoo_weather_gif/icon.png`, `docs/logo-dark.png` and `docs/logo-light.png`) is not covered by the MIT License. It belongs to the author, all rights reserved, and may not be reused without permission.
 
 This project is not affiliated with Divoom or Home Assistant.
